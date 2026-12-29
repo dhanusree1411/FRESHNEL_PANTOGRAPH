@@ -48,7 +48,7 @@
         this._initOcean();
       }
       if (this.ctx.state === "suspended") {
-        this.ctx.resume().catch(() => {});
+        this.ctx.resume().catch(() => { });
       }
     }
 
@@ -339,6 +339,51 @@
     phase: Math.random() * Math.PI * 2,
     speed: 1.2 + Math.random() * 2.2,
   }));
+  const stars = Array.from({ length: 145 }, (_, i) => {
+    const tier = i < 16 ? 2 : i < 56 ? 1 : 0; // hero, mid, dust
+    return {
+      x: Math.random() * CANVAS_W,
+      y: Math.random() * (tier === 2 ? 250 : tier === 1 ? 340 : 410),
+      r: tier === 2 ? 1.8 + Math.random() * 0.9 : tier === 1 ? 1.0 + Math.random() * 0.7 : 0.45 + Math.random() * 0.55,
+      phase: Math.random() * Math.PI * 2,
+      speed: 0.9 + Math.random() * 2.4,
+      tier,
+      tint: Math.random() < 0.25 ? "gold" : Math.random() < 0.65 ? "cyan" : "white",
+    };
+  });
+
+  // Distant coastal village / harbor lights nestled along far shoreline
+  const harborLights = [
+    { x: 42, y: 461, r: 1.5, color: "#ffcf5c", phase: 0.4 },
+    { x: 64, y: 463, r: 1.2, color: "#ffe8a3", phase: 1.8 },
+    { x: 96, y: 460, r: 1.4, color: "#ffcf5c", phase: 2.9 },
+    { x: 118, y: 464, r: 1.1, color: "#7fe9ff", phase: 0.9 },
+    { x: 152, y: 462, r: 1.3, color: "#ffd97d", phase: 4.1 },
+    { x: 318, y: 458, r: 1.4, color: "#ffcf5c", phase: 2.1 },
+    { x: 342, y: 461, r: 1.1, color: "#ffe8a3", phase: 3.4 },
+    { x: 944, y: 460, r: 1.3, color: "#ffd97d", phase: 1.1 },
+    { x: 968, y: 457, r: 1.5, color: "#ffe8a3", phase: 2.6 },
+    { x: 992, y: 461, r: 1.2, color: "#ffcf5c", phase: 4.7 },
+    { x: 1024, y: 459, r: 1.4, color: "#7fe9ff", phase: 0.3 },
+  ];
+
+  // Subtle coastal foam particles around cliff & sea stacks
+  const rockClusters = [
+    // Right lighthouse base & sea stacks
+    { cx: 968, cy: 528, w: 72, h: 42, peaks: [[-36, 18], [-22, -6], [-4, -18], [14, -10], [28, -22], [38, 18]] },
+    { cx: 1025, cy: 556, w: 86, h: 46, peaks: [[-42, 20], [-24, -14], [-8, -24], [12, -16], [30, -8], [44, 20]] },
+    { cx: 938, cy: 598, w: 58, h: 32, peaks: [[-28, 16], [-12, -12], [6, -16], [22, -4], [30, 16]] },
+    { cx: 1218, cy: 544, w: 112, h: 56, peaks: [[-54, 24], [-32, -8], [-12, -26], [16, -20], [38, -28], [58, 24]] },
+    { cx: 1094, cy: 618, w: 104, h: 52, peaks: [[-50, 26], [-28, -10], [-6, -28], [20, -14], [42, -4], [54, 26]] },
+    // Subtle foreground sea rocks near bottom-right corner
+    { cx: 1236, cy: 658, w: 120, h: 68, peaks: [[-58, 36], [-34, -6], [-8, -32], [22, -18], [48, -12], [62, 36]] },
+    // Small offshore reef rocks visible on the bay between pier and cliff
+    { cx: 454, cy: 646, w: 68, h: 34, peaks: [[-34, 18], [-16, -10], [2, -18], [20, -6], [34, 18]] },
+    { cx: 526, cy: 668, w: 46, h: 24, peaks: [[-22, 12], [-8, -10], [8, -8], [22, 12]] },
+    { cx: 882, cy: 650, w: 74, h: 34, peaks: [[-36, 18], [-18, -12], [4, -20], [24, -8], [38, 18]] },
+    // Far left rocky shoal peeking below horizon near pier
+    { cx: 92, cy: 486, w: 66, h: 24, peaks: [[-32, 12], [-18, -6], [-2, -14], [16, -5], [32, 12]] },
+  ];
 
   const raindrops = Array.from({ length: 90 }, () => ({
     x: Math.random() * CANVAS_W,
@@ -933,7 +978,7 @@
       level2Unlocked = true;
       try {
         localStorage.setItem(STORAGE_UNLOCK_KEY, "1");
-      } catch (_) {}
+      } catch (_) { }
       dom.winBadge.textContent = "LEVEL 1 COMPLETE";
       dom.winHeading.textContent = "HARBOR CALIBRATED";
       dom.winMessage.textContent = "The Fresnel lantern burns bright over the coast. Level 2 — Storm Refraction Finale is now unlocked!";
@@ -1161,25 +1206,105 @@
   function drawSkyAndOcean(def) {
     const t = state.ambientTime;
     const isStorm = def.id === 2;
+    const horizonY = 468;
 
     // Sky gradient
     const sky = ctx.createLinearGradient(0, 0, 0, 480);
+    // 1. Deep coastal night sky gradient
+    const sky = ctx.createLinearGradient(0, 0, 0, horizonY + 12);
     if (isStorm) {
       sky.addColorStop(0, "#02060f");
       sky.addColorStop(0.5, "#07182b");
       sky.addColorStop(1, "#0d2e45");
+      sky.addColorStop(0, "#01040b");
+      sky.addColorStop(0.35, "#041124");
+      sky.addColorStop(0.72, "#082038");
+      sky.addColorStop(1, "#103854");
     } else {
       sky.addColorStop(0, "#030b1a");
       sky.addColorStop(0.55, "#081f3b");
       sky.addColorStop(1, "#103a5c");
+      sky.addColorStop(0, "#010612");
+      sky.addColorStop(0.32, "#04142c");
+      sky.addColorStop(0.68, "#082647");
+      sky.addColorStop(0.9, "#0f3b5e");
+      sky.addColorStop(1, "#174e72");
     }
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, CANVAS_W, 500);
+    ctx.fillRect(0, 0, CANVAS_W, horizonY + 16);
 
     // Stars
+    // 2. Subtle Milky Way star-dust nebula diagonal band
+    ctx.save();
+    ctx.translate(CANVAS_W * 0.42, 175);
+    ctx.rotate(-0.24);
+    const mw = ctx.createLinearGradient(0, -140, 0, 140);
+    mw.addColorStop(0, "rgba(56, 178, 232, 0)");
+    mw.addColorStop(0.45, isStorm ? "rgba(42, 122, 168, 0.045)" : "rgba(72, 192, 240, 0.09)");
+    mw.addColorStop(0.58, isStorm ? "rgba(255, 218, 150, 0.025)" : "rgba(255, 224, 158, 0.055)");
+    mw.addColorStop(1, "rgba(56, 178, 232, 0)");
+    ctx.fillStyle = mw;
+    ctx.fillRect(-900, -140, 1800, 280);
+    ctx.restore();
+
+    // 3. Faint shimmering coastal aurora ribbon high in upper sky (clear skies only)
+    if (!isStorm) {
+      ctx.save();
+      ctx.beginPath();
+      for (let x = 0; x <= CANVAS_W; x += 32) {
+        const y = 108 + Math.sin(x * 0.0045 + t * 0.28) * 28 + Math.cos(x * 0.009 - t * 0.18) * 14;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.lineTo(CANVAS_W, 0);
+      ctx.lineTo(0, 0);
+      ctx.closePath();
+      const aur = ctx.createLinearGradient(0, 28, 0, 165);
+      aur.addColorStop(0, "rgba(56, 232, 255, 0)");
+      aur.addColorStop(0.55, "rgba(56, 232, 255, 0.048)");
+      aur.addColorStop(0.85, "rgba(62, 242, 168, 0.065)");
+      aur.addColorStop(1, "rgba(62, 242, 168, 0)");
+      ctx.fillStyle = aur;
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 4. Multi-tier twinkling starfield with diffraction cross-sparkles
     for (const s of stars) {
       const alpha = (isStorm ? 0.25 : 0.55) + 0.35 * Math.sin(t * s.speed + s.phase);
       ctx.fillStyle = `rgba(214, 240, 255, ${alpha})`;
+      const wave = 0.5 + 0.5 * Math.sin(t * s.speed + s.phase);
+      const baseAlpha = isStorm ? 0.22 : 0.42;
+      const alpha = Math.min(1, baseAlpha + wave * (s.tier === 2 ? 0.58 : 0.46));
+
+      let rgb = "224, 244, 255";
+      if (s.tint === "gold") rgb = "255, 232, 168";
+      else if (s.tint === "cyan") rgb = "168, 242, 255";
+
+      if (s.tier === 2) {
+        // Soft atmospheric halo around hero stars
+        const g = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r * 5.2);
+        g.addColorStop(0, `rgba(${rgb}, ${alpha * 0.65})`);
+        g.addColorStop(1, `rgba(${rgb}, 0)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r * 5.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp 4-point sparkle cross
+        const spike = s.r * (3.2 + wave * 1.4);
+        ctx.strokeStyle = `rgba(${rgb}, ${alpha * 0.72})`;
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(s.x - spike, s.y);
+        ctx.lineTo(s.x + spike, s.y);
+        ctx.moveTo(s.x, s.y - spike);
+        ctx.lineTo(s.x, s.y + spike);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = `rgba(${rgb}, ${alpha})`;
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
       ctx.fill();
@@ -1192,17 +1317,66 @@
     halo.addColorStop(0, isStorm ? "rgba(170, 220, 255, 0.32)" : "rgba(210, 240, 255, 0.42)");
     halo.addColorStop(1, "rgba(10, 35, 65, 0)");
     ctx.fillStyle = halo;
+    // 5. Occasional gentle shooting star across the night sky
+    const shootCycle = t % 11.5;
+    if (!isStorm && shootCycle < 1.15) {
+      const p = shootCycle / 1.15;
+      const sx = 120 + p * 340;
+      const sy = 38 + p * 120;
+      const tailLen = 95 * Math.sin(p * Math.PI);
+      const stGrad = ctx.createLinearGradient(sx, sy, sx - tailLen, sy - tailLen * 0.35);
+      stGrad.addColorStop(0, `rgba(235, 252, 255, ${(1 - p) * 0.9})`);
+      stGrad.addColorStop(0.35, `rgba(110, 232, 255, ${(1 - p) * 0.45})`);
+      stGrad.addColorStop(1, "rgba(56, 232, 255, 0)");
+      ctx.strokeStyle = stGrad;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx - tailLen, sy - tailLen * 0.35);
+      ctx.stroke();
+    }
+
+    // 6. Crescent moon in open left sky with layered atmospheric halo & crater detail
+    const mx = 218;
+    const my = 86;
+    const outerHalo = ctx.createRadialGradient(mx, my, 18, mx, my, 175);
+    outerHalo.addColorStop(0, isStorm ? "rgba(155, 212, 245, 0.3)" : "rgba(186, 235, 255, 0.38)");
+    outerHalo.addColorStop(0.35, isStorm ? "rgba(72, 148, 200, 0.12)" : "rgba(88, 186, 238, 0.16)");
+    outerHalo.addColorStop(1, "rgba(10, 35, 65, 0)");
+    ctx.fillStyle = outerHalo;
     ctx.beginPath();
     ctx.arc(mx, my, 130, 0, Math.PI * 2);
+    ctx.arc(mx, my, 175, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = isStorm ? "#cfe6fa" : "#eef8ff";
+    // Moon disc with soft subtle craters
+    ctx.save();
     ctx.beginPath();
     ctx.arc(mx, my, 24, 0, Math.PI * 2);
+    ctx.arc(mx, my, 27, 0, Math.PI * 2);
+    ctx.clip();
+    const mGrad = ctx.createRadialGradient(mx - 8, my - 7, 3, mx, my, 30);
+    mGrad.addColorStop(0, isStorm ? "#dceeff" : "#fffdf2");
+    mGrad.addColorStop(0.7, isStorm ? "#b2d3ec" : "#d8ecfb");
+    mGrad.addColorStop(1, "#7da7c7");
+    ctx.fillStyle = mGrad;
+    ctx.fillRect(mx - 30, my - 30, 60, 60);
+    // Faint lunar mare shading
+    ctx.fillStyle = "rgba(92, 130, 165, 0.2)";
+    ctx.beginPath();
+    ctx.arc(mx - 9, my + 4, 6, 0, Math.PI * 2);
+    ctx.arc(mx - 2, my + 12, 4.5, 0, Math.PI * 2);
+    ctx.arc(mx - 13, my - 8, 3.8, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = isStorm ? "#07182b" : "#081f3b";
+    ctx.restore();
+
+    // Shadow side shaping a crisp crescent
+    ctx.fillStyle = isStorm ? "#041124" : "#04142c";
     ctx.beginPath();
     ctx.arc(mx + 9, my - 6, 20, 0, Math.PI * 2);
+    ctx.arc(mx + 11, my - 6, 23, 0, Math.PI * 2);
     ctx.fill();
 
     // Distant drifting clouds
@@ -1210,1310 +1384,1914 @@
     for (let i = 0; i < 4; i++) {
       const cx = ((i * 390 + t * (10 + i * 3)) % (CANVAS_W + 320)) - 160;
       const cy = 78 + (i % 2) * 52;
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, 130, 26, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
+      // 7. Layered drifting coastal clouds catching moonlight
+      for (let i = 0; i < 6; i++) {
+        const speed = 7 + (i % 3) * 4;
+        const cx = ((i * 270 + t * speed) % (CANVAS_W + 420)) - 210;
+        const cy = 62 + (i % 3) * 58 + (i > 2 ? 120 : 0);
+        const cw = 115 + (i % 3) * 42;
+        const ch = 18 + (i % 2) * 10;
 
-    // Horizon glow
-    const horiz = ctx.createLinearGradient(0, 440, 0, 520);
-    horiz.addColorStop(0, "rgba(56, 178, 224, 0.16)");
-    horiz.addColorStop(1, "rgba(4, 18, 34, 0)");
-    ctx.fillStyle = horiz;
-    ctx.fillRect(0, 440, CANVAS_W, 80);
-
-    // Deep coastal ocean
-    const sea = ctx.createLinearGradient(0, 470, 0, CANVAS_H);
-    sea.addColorStop(0, "#09253f");
-    sea.addColorStop(0.4, "#05192d");
-    sea.addColorStop(1, "#020c18");
-    ctx.fillStyle = sea;
-    ctx.fillRect(0, 470, CANVAS_W, CANVAS_H - 470);
-
-    // Shimmering animated wave lines
-    for (let row = 0; row < 9; row++) {
-      const yBase = 486 + row * 26;
-      const amp = 2.5 + row * 0.55;
-      const speed = 1.2 + row * 0.16;
-      ctx.beginPath();
-      for (let x = 0; x <= CANVAS_W; x += 28) {
-        const y = yBase + Math.sin(x * 0.015 + t * speed + row * 1.4) * amp;
-        if (x === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.strokeStyle =
-        row % 2 === 0
-          ? `rgba(110, 200, 240, ${0.14 + row * 0.012})`
-          : `rgba(255, 212, 128, ${0.06 + row * 0.008})`;
-      ctx.lineWidth = 1.4 + row * 0.12;
-      ctx.stroke();
-    }
-  }
-
-  function drawLighthouseAndCliff(def, prismB) {
-    const t = state.ambientTime;
-    const lx = 1138;
-    const lanternY = 178;
-
-    // Distant sweeping golden lighthouse sky beam
-    const sweepAng = -0.35 + Math.sin(t * 0.55) * 0.22;
-    ctx.save();
-    ctx.translate(lx, lanternY);
-    ctx.rotate(sweepAng);
-    const skyBeam = ctx.createLinearGradient(0, 0, 420, 0);
-    skyBeam.addColorStop(0, "rgba(255, 224, 130, 0.28)");
-    skyBeam.addColorStop(1, "rgba(255, 224, 130, 0)");
-    ctx.fillStyle = skyBeam;
-    ctx.beginPath();
-    ctx.moveTo(0, -14);
-    ctx.lineTo(420, -90);
-    ctx.lineTo(420, 90);
-    ctx.lineTo(0, 14);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    // Sweeping beam toward left over the bay (behind tower dome)
-    ctx.save();
-    ctx.translate(lx, lanternY);
-    const bayAng = Math.PI + 0.12 + Math.sin(t * 0.55 + 0.9) * 0.12;
-    ctx.rotate(bayAng);
-    const bayBeam = ctx.createLinearGradient(0, 0, 740, 0);
-    bayBeam.addColorStop(0, "rgba(255, 224, 130, 0.22)");
-    bayBeam.addColorStop(0.6, "rgba(255, 210, 110, 0.08)");
-    bayBeam.addColorStop(1, "rgba(255, 210, 110, 0)");
-    ctx.fillStyle = bayBeam;
-    ctx.beginPath();
-    ctx.moveTo(0, -12);
-    ctx.lineTo(740, -125);
-    ctx.lineTo(740, 125);
-    ctx.lineTo(0, 12);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    // Rocky coastal headland cliff
-    ctx.fillStyle = "#081726";
-    ctx.beginPath();
-    ctx.moveTo(960, 720);
-    ctx.lineTo(1005, 570);
-    ctx.lineTo(1042, 515);
-    ctx.lineTo(1110, 488);
-    ctx.lineTo(1280, 492);
-    ctx.lineTo(1280, 720);
-    ctx.closePath();
-    ctx.fill();
-
-    // Cliff highlight edge
-    ctx.strokeStyle = "rgba(110, 175, 220, 0.25)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(1005, 570);
-    ctx.lineTo(1042, 515);
-    ctx.lineTo(1110, 488);
-    ctx.lineTo(1280, 492);
-    ctx.stroke();
-
-    // Lighthouse tower body (tapered stone masonry)
-    const towerGrad = ctx.createLinearGradient(lx - 48, 0, lx + 48, 0);
-    towerGrad.addColorStop(0, "#192d45");
-    towerGrad.addColorStop(0.35, "#314e6e");
-    towerGrad.addColorStop(0.7, "#1a3049");
-    towerGrad.addColorStop(1, "#0d1b2c");
-    ctx.fillStyle = towerGrad;
-    ctx.beginPath();
-    ctx.moveTo(lx - 46, 492);
-    ctx.lineTo(lx - 28, 212);
-    ctx.lineTo(lx + 28, 212);
-    ctx.lineTo(lx + 46, 492);
-    ctx.closePath();
-    ctx.fill();
-
-    // Classic lighthouse stripe bands (warm weathered crimson-bronze)
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(lx - 46, 492);
-    ctx.lineTo(lx - 28, 212);
-    ctx.lineTo(lx + 28, 212);
-    ctx.lineTo(lx + 46, 492);
-    ctx.closePath();
-    ctx.clip();
-
-    ctx.fillStyle = "#5c2732";
-    ctx.fillRect(lx - 55, 278, 110, 56);
-    ctx.fillRect(lx - 55, 392, 110, 58);
-    ctx.fillStyle = "rgba(255, 207, 92, 0.08)";
-    ctx.fillRect(lx - 52, 212, 18, 280);
-    ctx.restore();
-
-    // Lit tower windows
-    [255, 360, 455].forEach((wy) => {
-      ctx.fillStyle = "#ffd97d";
-      ctx.shadowColor = "#ffcf5c";
-      ctx.shadowBlur = 10;
-      ctx.fillRect(lx - 4, wy, 8, 13);
-      ctx.shadowBlur = 0;
-    });
-
-    // Gallery balcony deck
-    ctx.fillStyle = "#162638";
-    ctx.fillRect(lx - 38, 206, 76, 10);
-    ctx.strokeStyle = "#8cb2cf";
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(lx - 36, 195, 72, 11);
-
-    // Lantern glass room & glowing golden core
-    const lanternGlow = ctx.createRadialGradient(lx, lanternY, 4, lx, lanternY, 68);
-    lanternGlow.addColorStop(0, "rgba(255, 250, 210, 0.98)");
-    lanternGlow.addColorStop(0.28, "rgba(255, 207, 92, 0.65)");
-    lanternGlow.addColorStop(1, "rgba(255, 190, 60, 0)");
-    ctx.fillStyle = lanternGlow;
-    ctx.beginPath();
-    ctx.arc(lx, lanternY, 68, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "rgba(255, 238, 168, 0.92)";
-    ctx.fillRect(lx - 20, 160, 40, 36);
-    ctx.strokeStyle = "#203347";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(lx - 20, 160, 40, 36);
-
-    // Rotating bright Fresnel core
-    const pulse = 1 + 0.08 * Math.sin(t * 7);
-    ctx.fillStyle = "#fffbe3";
-    ctx.beginPath();
-    ctx.arc(lx, lanternY, 10 * pulse, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Copper dome roof + lightning rod
-    ctx.fillStyle = "#27474c";
-    ctx.beginPath();
-    ctx.arc(lx, 160, 24, Math.PI, 0);
-    ctx.fill();
-    ctx.strokeStyle = "#d4a44d";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(lx, 136);
-    ctx.lineTo(lx, 118);
-    ctx.stroke();
-
-    // Keep reference to prismB for slight directional reflection shimmer on tower wall
-    if (prismB) {
-      const refGlow = ctx.createLinearGradient(lx - 40, lanternY, lx - 10, 340);
-      refGlow.addColorStop(0, "rgba(56, 232, 255, 0.14)");
-      refGlow.addColorStop(1, "rgba(56, 232, 255, 0)");
-      ctx.fillStyle = refGlow;
-      ctx.fillRect(lx - 46, 212, 16, 200);
-    }
-  }
-
-  function drawDeckAndWallFrame(def, stage, ratioMatched) {
-    // Left brass drafting pier base
-    const pier = ctx.createLinearGradient(0, 480, 0, 720);
-    pier.addColorStop(0, "#17273a");
-    pier.addColorStop(1, "#0a131f");
-    ctx.fillStyle = pier;
-    ctx.beginPath();
-    ctx.moveTo(0, 498);
-    ctx.lineTo(395, 498);
-    ctx.lineTo(425, 720);
-    ctx.lineTo(0, 720);
-    ctx.closePath();
-    ctx.fill();
-
-    // Brass pier railing & trim
-    ctx.strokeStyle = "rgba(212, 164, 77, 0.55)";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(0, 498);
-    ctx.lineTo(395, 498);
-    ctx.stroke();
-
-    // Giant Drawing Wall outer drop shadow
-    ctx.fillStyle = "rgba(0, 0, 0, 0.48)";
-    roundRect(ctx, WALL_BOX.x - 10, WALL_BOX.y - 6, WALL_BOX.w + 26, WALL_BOX.h + 24, 14);
-    ctx.fill();
-
-    // Giant Drawing Wall stone/slate body
-    const wallGrad = ctx.createLinearGradient(WALL_BOX.x, WALL_BOX.y, WALL_BOX.x + WALL_BOX.w, WALL_BOX.y + WALL_BOX.h);
-    wallGrad.addColorStop(0, "rgba(8, 25, 44, 0.92)");
-    wallGrad.addColorStop(0.5, "rgba(5, 18, 34, 0.94)");
-    wallGrad.addColorStop(1, "rgba(9, 26, 46, 0.92)");
-    ctx.fillStyle = wallGrad;
-    roundRect(ctx, WALL_BOX.x, WALL_BOX.y, WALL_BOX.w, WALL_BOX.h, 12);
-    ctx.fill();
-
-    // Subtle architectural grid inside giant wall
-    ctx.save();
-    roundRect(ctx, WALL_BOX.x, WALL_BOX.y, WALL_BOX.w, WALL_BOX.h, 12);
-    ctx.clip();
-
-    ctx.strokeStyle = ratioMatched
-      ? "rgba(56, 232, 255, 0.085)"
-      : "rgba(255, 185, 85, 0.07)";
-    ctx.lineWidth = 1;
-    const step = 32;
-    for (let x = WALL_BOX.x + step; x < WALL_BOX.x + WALL_BOX.w; x += step) {
-      ctx.beginPath();
-      ctx.moveTo(x, WALL_BOX.y);
-      ctx.lineTo(x, WALL_BOX.y + WALL_BOX.h);
-      ctx.stroke();
-    }
-    for (let y = WALL_BOX.y + step; y < WALL_BOX.y + WALL_BOX.h; y += step) {
-      ctx.beginPath();
-      ctx.moveTo(WALL_BOX.x, y);
-      ctx.lineTo(WALL_BOX.x + WALL_BOX.w, y);
-      ctx.stroke();
-    }
-
-    // Wall beam lock pulse sheen
-    if (state.beamFlash > 0) {
-      ctx.fillStyle = ratioMatched
-        ? `rgba(56, 232, 255, ${state.beamFlash * 0.16})`
-        : `rgba(255, 120, 80, ${state.beamFlash * 0.12})`;
-      ctx.fillRect(WALL_BOX.x, WALL_BOX.y, WALL_BOX.w, WALL_BOX.h);
-    }
-    ctx.restore();
-
-    // Brass mechanical bezel around giant projection wall
-    ctx.strokeStyle = ratioMatched ? "#56d6f5" : "#d4a44d";
-    ctx.lineWidth = 3;
-    roundRect(ctx, WALL_BOX.x, WALL_BOX.y, WALL_BOX.w, WALL_BOX.h, 12);
-    ctx.stroke();
-
-    ctx.strokeStyle = "rgba(245, 205, 121, 0.35)";
-    ctx.lineWidth = 1;
-    roundRect(ctx, WALL_BOX.x - 6, WALL_BOX.y - 6, WALL_BOX.w + 12, WALL_BOX.h + 12, 16);
-    ctx.stroke();
-
-    // Corner brass rivets on wall
-    [
-      [WALL_BOX.x + 12, WALL_BOX.y + 12],
-      [WALL_BOX.x + WALL_BOX.w - 12, WALL_BOX.y + 12],
-      [WALL_BOX.x + 12, WALL_BOX.y + WALL_BOX.h - 12],
-      [WALL_BOX.x + WALL_BOX.w - 12, WALL_BOX.y + WALL_BOX.h - 12],
-    ].forEach(([rx, ry]) => drawRivet(rx, ry, 5));
-
-    // Anchor pedestal pillar on far left
-    const pedGrad = ctx.createLinearGradient(ANCHOR.x - 28, ANCHOR.y, ANCHOR.x + 28, ANCHOR.y);
-    pedGrad.addColorStop(0, "#102032");
-    pedGrad.addColorStop(0.5, "#253e59");
-    pedGrad.addColorStop(1, "#0d1a29");
-    ctx.fillStyle = pedGrad;
-    ctx.fillRect(ANCHOR.x - 22, ANCHOR.y, 44, 152);
-    ctx.strokeStyle = "#b88b3b";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(ANCHOR.x - 22, ANCHOR.y, 44, 152);
-
-    // Label header embedded along top of giant wall (auto-sized to text!)
-    const wallLabel = `GIANT PRISM WALL • ${stage.label.toUpperCase()}`;
-    ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
-    const wallPillW = Math.ceil(ctx.measureText(wallLabel).width) + 22;
-    ctx.fillStyle = "rgba(5, 16, 30, 0.84)";
-    roundRect(ctx, WALL_BOX.x + 18, WALL_BOX.y - 14, wallPillW, 24, 6);
-    ctx.fill();
-    ctx.strokeStyle = ratioMatched ? "rgba(56, 232, 255, 0.6)" : "rgba(245, 205, 121, 0.6)";
-    ctx.lineWidth = 1.2;
-    roundRect(ctx, WALL_BOX.x + 18, WALL_BOX.y - 14, wallPillW, 24, 6);
-    ctx.stroke();
-
-    ctx.fillStyle = ratioMatched ? "#8df3ff" : "#ffcf5c";
-    ctx.textAlign = "left";
-    ctx.fillText(wallLabel, WALL_BOX.x + 29, WALL_BOX.y + 2);
-
-    if (!ratioMatched && state.mode === "playing") {
-      ctx.fillStyle = "rgba(255, 79, 109, 0.9)";
-      ctx.font = "800 12px ui-monospace, monospace";
-      ctx.textAlign = "right";
-      ctx.fillText(
-        `SCALE MISMATCH: ${state.ratio.toFixed(1)}× ≠ ${stage.targetRatio.toFixed(1)}×`,
-        WALL_BOX.x + WALL_BOX.w - 18,
-        WALL_BOX.y + 20
-      );
-    }
-    ctx.textAlign = "left";
-  }
-
-  function drawBlueprintTable(stage, ratioMatched) {
-    // Table shadow
-    ctx.fillStyle = "rgba(0, 0, 0, 0.52)";
-    roundRect(ctx, BP_BOX.x - 16, BP_BOX.y - 12, BP_BOX.w + 36, BP_BOX.h + 36, 14);
-    ctx.fill();
-
-    // Brass outer casing
-    const casing = ctx.createLinearGradient(BP_BOX.x - 12, BP_BOX.y - 12, BP_BOX.x + BP_BOX.w + 12, BP_BOX.y + BP_BOX.h + 12);
-    casing.addColorStop(0, "#75521d");
-    casing.addColorStop(0.5, "#d9a94c");
-    casing.addColorStop(1, "#5c3f14");
-    ctx.fillStyle = casing;
-    roundRect(ctx, BP_BOX.x - 10, BP_BOX.y - 10, BP_BOX.w + 20, BP_BOX.h + 20, 12);
-    ctx.fill();
-
-    // Backlit cyan drafting surface
-    const surface = ctx.createRadialGradient(BP_CENTER.x, BP_CENTER.y, 12, BP_CENTER.x, BP_CENTER.y, 130);
-    surface.addColorStop(0, "#0a3254");
-    surface.addColorStop(1, "#041629");
-    ctx.fillStyle = surface;
-    roundRect(ctx, BP_BOX.x, BP_BOX.y, BP_BOX.w, BP_BOX.h, 8);
-    ctx.fill();
-
-    // Blueprint graph grid
-    ctx.save();
-    roundRect(ctx, BP_BOX.x, BP_BOX.y, BP_BOX.w, BP_BOX.h, 8);
-    ctx.clip();
-    ctx.strokeStyle = "rgba(56, 232, 255, 0.14)";
-    ctx.lineWidth = 1;
-    for (let x = BP_BOX.x + 14; x < BP_BOX.x + BP_BOX.w; x += 14) {
-      ctx.beginPath();
-      ctx.moveTo(x, BP_BOX.y);
-      ctx.lineTo(x, BP_BOX.y + BP_BOX.h);
-      ctx.stroke();
-    }
-    for (let y = BP_BOX.y + 14; y < BP_BOX.y + BP_BOX.h; y += 14) {
-      ctx.beginPath();
-      ctx.moveTo(BP_BOX.x, y);
-      ctx.lineTo(BP_BOX.x + BP_BOX.w, y);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Crisp cyan inner border
-    ctx.strokeStyle = ratioMatched ? "#38e8ff" : "#ffcf5c";
-    ctx.lineWidth = 1.6;
-    roundRect(ctx, BP_BOX.x, BP_BOX.y, BP_BOX.w, BP_BOX.h, 8);
-    ctx.stroke();
-
-    // Rivets
-    [
-      [BP_BOX.x - 4, BP_BOX.y - 4],
-      [BP_BOX.x + BP_BOX.w + 4, BP_BOX.y - 4],
-      [BP_BOX.x - 4, BP_BOX.y + BP_BOX.h + 4],
-      [BP_BOX.x + BP_BOX.w + 4, BP_BOX.y + BP_BOX.h + 4],
-    ].forEach(([rx, ry]) => drawRivet(rx, ry, 3.6));
-
-    // Title tag above miniature table
-    ctx.font = "800 11px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillStyle = "#8df3ff";
-    ctx.textAlign = "center";
-    ctx.fillText("MINIATURE BLUEPRINT", BP_CENTER.x, BP_BOX.y - 16);
-    ctx.font = "700 10px ui-monospace, monospace";
-    ctx.fillStyle = ratioMatched ? "#41f2a6" : "#ffcf5c";
-    ctx.fillText(`TARGET ${stage.targetRatio.toFixed(1)}×`, BP_CENTER.x, BP_BOX.y + BP_BOX.h + 24);
-    ctx.textAlign = "left";
-  }
-
-  function drawBlueprintAndProgress(stage, ratioMatched, def) {
-    const t = state.ambientTime;
-    const targetR = stage.targetRatio;
-
-    // 1. Guide lines on MINIATURE blueprint table
-    for (const seg of stage.segments) {
-      ctx.strokeStyle = "rgba(56, 232, 255, 0.34)";
-      ctx.lineWidth = 3;
-      ctx.lineCap = "round";
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      ctx.moveTo(seg.p1.x, seg.p1.y);
-      ctx.lineTo(seg.p2.x, seg.p2.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Traced luminous portion on blueprint
-      ctx.strokeStyle = "#38e8ff";
-      ctx.shadowColor = "#38e8ff";
-      ctx.shadowBlur = 8;
-      ctx.lineWidth = 3.5;
-      drawTracedSamples(seg.samples, 1.0, false);
-      ctx.shadowBlur = 0;
-    }
-
-    // 2. Guide lines on GIANT WALL (always at target scale ratio!)
-    for (const seg of stage.segments) {
-      const wp1 = projectPoint(seg.p1.x, seg.p1.y, targetR);
-      const wp2 = projectPoint(seg.p2.x, seg.p2.y, targetR);
-
-      // Soft blueprint glow underneath
-      ctx.strokeStyle = ratioMatched ? "rgba(56, 232, 255, 0.28)" : "rgba(255, 195, 92, 0.24)";
-      ctx.lineWidth = 10;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(wp1.x, wp1.y);
-      ctx.lineTo(wp2.x, wp2.y);
-      ctx.stroke();
-
-      // Dashed cyan guide line
-      ctx.strokeStyle = ratioMatched ? "rgba(110, 238, 255, 0.68)" : "rgba(255, 207, 92, 0.55)";
-      ctx.lineWidth = 2.6;
-      ctx.setLineDash([10, 8]);
-      ctx.beginPath();
-      ctx.moveTo(wp1.x, wp1.y);
-      ctx.lineTo(wp2.x, wp2.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Completed golden molten-light line welded onto the giant wall
-      ctx.strokeStyle = "#ffe082";
-      ctx.shadowColor = "#ffcf5c";
-      ctx.shadowBlur = 14;
-      ctx.lineWidth = 5.5;
-      drawTracedSamples(seg.samples, targetR, true);
-      ctx.shadowBlur = 0;
-    }
-
-    // 3. If scale ratio doesn't match, show a translucent preview silhouette at current ratio
-    if (!ratioMatched) {
-      ctx.save();
-      ctx.globalAlpha = 0.22 + 0.08 * Math.sin(t * 7);
-      ctx.strokeStyle = "#ff6d87";
-      ctx.lineWidth = 2;
-      ctx.setLineDash([4, 4]);
-      for (const seg of stage.segments) {
-        const gp1 = projectPoint(seg.p1.x, seg.p1.y, state.visualRatio);
-        const gp2 = projectPoint(seg.p2.x, seg.p2.y, state.visualRatio);
+        ctx.save();
+        ctx.fillStyle = isStorm ? "rgba(10, 28, 48, 0.52)" : "rgba(14, 42, 72, 0.26)";
         ctx.beginPath();
-        ctx.moveTo(gp1.x, gp1.y);
-        ctx.lineTo(gp2.x, gp2.y);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // 4. Energy Waypoint Nodes on both table and wall
-    for (const wp of stage.waypoints) {
-      const pulse = 1 + 0.2 * Math.sin(t * 5 + wp.x);
-      // Blueprint table node
-      ctx.fillStyle = wp.reached ? "#41f2a6" : "#ffcf5c";
-      ctx.beginPath();
-      ctx.arc(wp.x, wp.y, wp.reached ? 3.5 : 4.2 * pulse, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Wall node
-      const wPt = projectPoint(wp.x, wp.y, targetR);
-      if (wp.reached) {
-        ctx.fillStyle = "#41f2a6";
-        ctx.shadowColor = "#41f2a6";
-        ctx.shadowBlur = 12;
-        ctx.beginPath();
-        ctx.arc(wPt.x, wPt.y, 6, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy, 130, 26, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy, cw, ch, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx - cw * 0.42, cy + 5, cw * 0.55, ch * 0.85, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx + cw * 0.38, cy + 4, cw * 0.5, ch * 0.8, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.shadowBlur = 0;
-      } else {
-        ctx.strokeStyle = "rgba(255, 207, 92, 0.78)";
-        ctx.lineWidth = 2;
+
+        // Subtle moonlit silver-cyan upper edge rim on clouds
+        ctx.strokeStyle = isStorm ? "rgba(120, 185, 225, 0.08)" : "rgba(155, 224, 255, 0.14)";
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.arc(wPt.x, wPt.y, 8 * pulse, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy - 1, cw * 0.9, ch * 0.92, 0, Math.PI * 1.12, Math.PI * 1.88);
         ctx.stroke();
-        ctx.fillStyle = "rgba(255, 224, 130, 0.45)";
-        ctx.beginPath();
-        ctx.arc(wPt.x, wPt.y, 4, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.restore();
       }
-    }
 
-    // Faint sea-fog refraction wobble indicator when in Fog in Level 2
-    if (def.fogActive && state.inFog) {
-      ctx.save();
-      ctx.strokeStyle = "rgba(120, 240, 255, 0.35)";
-      ctx.lineWidth = 2;
-      const bPt = projectPoint(state.player.x, state.player.y, state.visualRatio);
-      const wobX = Math.sin(t * 22) * 10;
-      const wobY = Math.cos(t * 17) * 6;
+      // Horizon glow
+      const horiz = ctx.createLinearGradient(0, 440, 0, 520);
+      horiz.addColorStop(0, "rgba(56, 178, 224, 0.16)");
+      horiz.addColorStop(1, "rgba(4, 18, 34, 0)");
+      // 8. Luminous horizon atmospheric mist
+      const horiz = ctx.createLinearGradient(0, horizonY - 82, 0, horizonY + 18);
+      horiz.addColorStop(0, "rgba(56, 178, 224, 0)");
+      horiz.addColorStop(0.7, isStorm ? "rgba(42, 138, 176, 0.16)" : "rgba(56, 206, 240, 0.24)");
+      horiz.addColorStop(1, "rgba(255, 212, 138, 0.08)");
+      ctx.fillStyle = horiz;
+      ctx.fillRect(0, 440, CANVAS_W, 80);
+      ctx.fillRect(0, horizonY - 82, CANVAS_W, 100);
+
+      // Deep coastal ocean
+      const sea = ctx.createLinearGradient(0, 470, 0, CANVAS_H);
+      sea.addColorStop(0, "#09253f");
+      sea.addColorStop(0.4, "#05192d");
+      sea.addColorStop(1, "#020c18");
+      // 9. Distant coastal mountain range (far misty blue-navy ridge)
+      ctx.fillStyle = isStorm ? "#081b2f" : "#0b2742";
       ctx.beginPath();
-      ctx.arc(bPt.x + wobX, bPt.y + wobY, 16, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-
-  function drawTracedSamples(samples, ratio, onWall) {
-    let drawing = false;
-    ctx.beginPath();
-    for (let i = 0; i < samples.length; i++) {
-      const s = samples[i];
-      if (s.traced) {
-        const pt = onWall ? projectPoint(s.x, s.y, ratio) : s;
-        if (!drawing) {
-          ctx.moveTo(pt.x, pt.y);
-          drawing = true;
-        } else {
-          ctx.lineTo(pt.x, pt.y);
-        }
-      } else {
-        drawing = false;
-      }
-    }
-    ctx.stroke();
-  }
-
-  function drawTrailingShadow(stage) {
-    const hist = state.history;
-    if (hist.length < 2) return;
-
-    // Draw faded trailing ribbon behind player (both on Blueprint Table and Giant Wall!)
-    const maxPts = hist.length;
-    ctx.save();
-    ctx.lineCap = "round";
-    for (let i = 1; i < maxPts; i += 2) {
-      const frac = i / maxPts;
-      const p0 = hist[i - 1];
-      const p1 = hist[i];
-      ctx.strokeStyle = `rgba(186, 72, 255, ${frac * 0.42})`;
-      ctx.lineWidth = 1.5 + frac * 3;
-      ctx.beginPath();
-      ctx.moveTo(p0.x, p0.y);
-      ctx.lineTo(p1.x, p1.y);
-      ctx.stroke();
-
-      // Faint wall echo ribbon
-      const w0 = projectPoint(p0.x, p0.y, stage.targetRatio);
-      const w1 = projectPoint(p1.x, p1.y, stage.targetRatio);
-      ctx.strokeStyle = `rgba(170, 62, 240, ${frac * 0.25})`;
-      ctx.lineWidth = 2 + frac * 4;
-      ctx.beginPath();
-      ctx.moveTo(w0.x, w0.y);
-      ctx.lineTo(w1.x, w1.y);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    const sx = state.shadow.x;
-    const sy = state.shadow.y;
-    const sb = projectPoint(sx, sy, stage.targetRatio);
-    const t = state.ambientTime;
-
-    if (!state.shadow.armed) {
-      // Countdown ring before shadow arms at exactly 3.000s
-      const frac = Math.min(1, state.gameTimeMs / SHADOW_DELAY_MS);
-      const rem = Math.max(0, (SHADOW_DELAY_MS - state.gameTimeMs) / 1000);
-      ctx.save();
-      ctx.strokeStyle = "rgba(255, 102, 138, 0.85)";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(sx, sy, 18 * (1 - frac * 0.45), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
-      ctx.stroke();
-      ctx.font = "800 10px ui-monospace, monospace";
-      ctx.fillStyle = "#ff99ad";
-      ctx.textAlign = "center";
-      ctx.fillText(`-${rem.toFixed(1)}s`, sx, sy - 20);
-      ctx.restore();
-      return;
-    }
-
-    // Armed & lethal trailing shadow hazard (Blueprint Node A')
-    const glow = ctx.createRadialGradient(sx, sy, 2, sx, sy, 28);
-    glow.addColorStop(0, "rgba(255, 65, 110, 0.95)");
-    glow.addColorStop(0.45, "rgba(148, 38, 224, 0.6)");
-    glow.addColorStop(1, "rgba(40, 0, 70, 0)");
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 28, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Jagged rotating refraction ring
-    ctx.save();
-    ctx.translate(sx, sy);
-    ctx.rotate(t * 3.8);
-    ctx.strokeStyle = "#ff5b7e";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const r = i % 2 === 0 ? 12 : 7;
-      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    ctx.closePath();
-    ctx.stroke();
-    ctx.fillStyle = "#160324";
-    ctx.beginPath();
-    ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    ctx.font = "800 9px ui-monospace, monospace";
-    ctx.fillStyle = "#ff8fa3";
-    ctx.textAlign = "center";
-    ctx.fillText("−3.0s", sx, sy - 16);
-
-    // Projected giant wall shadow echo (B')
-    const wallGlow = ctx.createRadialGradient(sb.x, sb.y, 4, sb.x, sb.y, 44);
-    wallGlow.addColorStop(0, "rgba(255, 60, 108, 0.72)");
-    wallGlow.addColorStop(0.5, "rgba(128, 28, 204, 0.4)");
-    wallGlow.addColorStop(1, "rgba(30, 0, 60, 0)");
-    ctx.fillStyle = wallGlow;
-    ctx.beginPath();
-    ctx.arc(sb.x, sb.y, 44, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#1a042b";
-    ctx.strokeStyle = "#ff5b7e";
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(sb.x, sb.y, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.textAlign = "left";
-  }
-
-  function drawBeaconBeamToPrism(prismB, ratioMatched) {
-    const lx = 1138;
-    const lanternY = 178;
-    ctx.save();
-    const beamGrad = ctx.createLinearGradient(lx, lanternY, prismB.x, prismB.y);
-    beamGrad.addColorStop(0, "rgba(255, 240, 175, 0.48)");
-    beamGrad.addColorStop(0.55, ratioMatched ? "rgba(255, 212, 102, 0.2)" : "rgba(255, 130, 95, 0.16)");
-    beamGrad.addColorStop(1, ratioMatched ? "rgba(56, 232, 255, 0.34)" : "rgba(255, 95, 120, 0.25)");
-    ctx.fillStyle = beamGrad;
-
-    const dx = prismB.x - lx;
-    const dy = prismB.y - lanternY;
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = -dy / len;
-    const ny = dx / len;
-
-    ctx.beginPath();
-    ctx.moveTo(lx + nx * 11, lanternY + ny * 11);
-    ctx.lineTo(prismB.x + nx * 24, prismB.y + ny * 24);
-    ctx.lineTo(prismB.x - nx * 24, prismB.y - ny * 24);
-    ctx.lineTo(lx - nx * 11, lanternY - ny * 11);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-
-  function drawPantographMechanism(j, ratioMatched) {
-    // Ground-projected collinear scaling ray from Anchor O -> A -> B
-    ctx.save();
-    ctx.strokeStyle = ratioMatched
-      ? "rgba(56, 232, 255, 0.25)"
-      : "rgba(255, 207, 92, 0.22)";
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([6, 6]);
-    ctx.beginPath();
-    ctx.moveTo(j.O.x, j.O.y);
-    ctx.lineTo(j.B.x, j.B.y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-
-    // Mechanical arm drop shadows
-    const drawShadowBar = (p1, p2, w) => {
-      ctx.strokeStyle = "rgba(0, 0, 0, 0.38)";
-      ctx.lineWidth = w;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(p1.x + 4, p1.y + 8);
-      ctx.lineTo(p2.x + 4, p2.y + 8);
-      ctx.stroke();
-    };
-    drawShadowBar(j.O, j.C, 12);
-    drawShadowBar(j.C, j.B, 12);
-    drawShadowBar(j.D, j.A, 9);
-    drawShadowBar(j.E, j.A, 9);
-
-    // Inner parallelogram struts (polished steel + brass edge)
-    drawMechanicalBar(j.D, j.A, 7, "#6c8ea8", "#b9d7ee");
-    drawMechanicalBar(j.E, j.A, 7, "#6c8ea8", "#b9d7ee");
-
-    // Primary long pantograph brass arms (O -> C -> B)
-    drawMechanicalBar(j.O, j.C, 11, "#9b6d24", "#f5cd79");
-    drawMechanicalBar(j.C, j.B, 11, "#9b6d24", "#f5cd79");
-
-    // Fixed anchor pivot O
-    drawJointHub(j.O.x, j.O.y, 15, "#d4a44d", "#fff2c2");
-    ctx.fillStyle = "rgba(5, 16, 30, 0.88)";
-    roundRect(ctx, j.O.x - 32, j.O.y - 38, 64, 17, 4);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(245, 205, 121, 0.55)";
-    ctx.lineWidth = 1;
-    roundRect(ctx, j.O.x - 32, j.O.y - 38, 64, 17, 4);
-    ctx.stroke();
-    ctx.font = "800 9.5px ui-monospace, monospace";
-    ctx.fillStyle = "#f5cd79";
-    ctx.textAlign = "center";
-    ctx.fillText("ANCHOR O", j.O.x, j.O.y - 26);
-
-    // Upper elbow pivot C
-    drawJointHub(j.C.x, j.C.y, 11, "#b88a36", "#ffe399");
-
-    // Sliding ratio collars D and E
-    drawJointHub(j.D.x, j.D.y, 8, "#3891a6", "#9df7ff");
-    drawJointHub(j.E.x, j.E.y, 8, "#3891a6", "#9df7ff");
-
-    // Current scale badge attached near collar D (clamped inside viewport)
-    const badgeY = Math.max(12, j.D.y - 26);
-    ctx.fillStyle = "rgba(5, 16, 30, 0.85)";
-    roundRect(ctx, j.D.x - 24, badgeY, 48, 17, 4);
-    ctx.fill();
-    ctx.strokeStyle = ratioMatched ? "#41f2a6" : "#ffcf5c";
-    ctx.lineWidth = 1;
-    roundRect(ctx, j.D.x - 24, badgeY, 48, 17, 4);
-    ctx.stroke();
-    ctx.font = "800 10px ui-monospace, monospace";
-    ctx.fillStyle = ratioMatched ? "#41f2a6" : "#ffcf5c";
-    ctx.fillText(`${state.visualRatio.toFixed(1)}×`, j.D.x, badgeY + 12);
-    ctx.textAlign = "left";
-  }
-
-  function drawMechanicalBar(p1, p2, width, baseColor, hiColor) {
-    ctx.save();
-    ctx.lineCap = "round";
-    // Outer dark bronze edge
-    ctx.strokeStyle = "#1a1306";
-    ctx.lineWidth = width + 3;
-    ctx.beginPath();
-    ctx.moveTo(p1.x, p1.y);
-    ctx.lineTo(p2.x, p2.y);
-    ctx.stroke();
-
-    // Base body
-    ctx.strokeStyle = baseColor;
-    ctx.lineWidth = width;
-    ctx.beginPath();
-    ctx.moveTo(p1.x, p1.y);
-    ctx.lineTo(p2.x, p2.y);
-    ctx.stroke();
-
-    // Specular highlight strip
-    ctx.strokeStyle = hiColor;
-    ctx.lineWidth = Math.max(1.5, width * 0.28);
-    ctx.globalAlpha = 0.72;
-    ctx.beginPath();
-    ctx.moveTo(p1.x, p1.y);
-    ctx.lineTo(p2.x, p2.y);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawJointHub(x, y, r, rim, core) {
-    ctx.fillStyle = "#16202e";
-    ctx.beginPath();
-    ctx.arc(x, y, r + 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = rim;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = core;
-    ctx.beginPath();
-    ctx.arc(x, y, r * 0.44, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  function drawRivet(x, y, r) {
-    ctx.fillStyle = "#3f2e12";
-    ctx.beginPath();
-    ctx.arc(x, y, r + 0.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#f2c970";
-    ctx.beginPath();
-    ctx.arc(x, y, r * 0.75, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  function drawNodes(j, ratioMatched) {
-    const t = state.ambientTime;
-    const onPath = state.player.onPath;
-
-    // --- NODE A: Player Tracing Stylus ---
-    const aGlowColor = onPath ? "rgba(56, 232, 255, 0.9)" : ratioMatched ? "rgba(255, 207, 92, 0.75)" : "rgba(255, 85, 110, 0.8)";
-    const aGlow = ctx.createRadialGradient(j.A.x, j.A.y, 2, j.A.x, j.A.y, 28);
-    aGlow.addColorStop(0, aGlowColor);
-    aGlow.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = aGlow;
-    ctx.beginPath();
-    ctx.arc(j.A.x, j.A.y, 28, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Precision crosshair ring around A
-    ctx.strokeStyle = onPath ? "#41f2a6" : ratioMatched ? "#38e8ff" : "#ff6b81";
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.arc(j.A.x, j.A.y, 11 + Math.sin(t * 8) * 1.4, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(j.A.x, j.A.y, 4.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // --- NODE B: Glowing Optical Prism Emitter ---
-    const bCoreColor = onPath ? "#fff4bd" : ratioMatched ? "#9cf6ff" : "#ff94a5";
-    const bHaloColor = onPath
-      ? "rgba(255, 207, 92, 0.75)"
-      : ratioMatched
-        ? "rgba(56, 232, 255, 0.55)"
-        : "rgba(255, 79, 109, 0.55)";
-
-    const bGlow = ctx.createRadialGradient(j.B.x, j.B.y, 3, j.B.x, j.B.y, onPath ? 46 : 36);
-    bGlow.addColorStop(0, bCoreColor);
-    bGlow.addColorStop(0.35, bHaloColor);
-    bGlow.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = bGlow;
-    ctx.beginPath();
-    ctx.arc(j.B.x, j.B.y, onPath ? 46 : 36, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Rotating glass triangular prism around Node B
-    ctx.save();
-    ctx.translate(j.B.x, j.B.y);
-    ctx.rotate(t * (onPath ? 2.6 : 1.1));
-    ctx.fillStyle = "rgba(180, 245, 255, 0.28)";
-    ctx.strokeStyle = onPath ? "#ffe082" : "#38e8ff";
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2 - Math.PI / 2;
-      const r = 16;
-      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-
-    // Energy ring gauge directly around Prism B
-    const enFrac = state.energy / 100;
-    ctx.strokeStyle = enFrac < 0.3 ? "#ff4f6d" : enFrac < 0.55 ? "#ffcf5c" : "#41f2a6";
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.arc(j.B.x, j.B.y, 23, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * enFrac);
-    ctx.stroke();
-
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(j.B.x, j.B.y, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Compact node callouts
-    ctx.font = "800 9.5px ui-monospace, monospace";
-    ctx.fillStyle = "#eaf6ff";
-    ctx.textAlign = "center";
-    ctx.fillText("NODE A", j.A.x, j.A.y + 22);
-    ctx.fillStyle = "#ffdf85";
-    ctx.fillText("PRISM B", j.B.x, j.B.y + 36);
-    ctx.textAlign = "left";
-  }
-
-  function drawSeaFogBands() {
-    const t = state.ambientTime;
-    for (const band of state.fogBands) {
-      ctx.save();
-      const grad = ctx.createLinearGradient(band.x, 0, band.x + band.w, 0);
-      grad.addColorStop(0, "rgba(110, 210, 235, 0)");
-      grad.addColorStop(0.22, `rgba(130, 224, 245, ${band.alpha * 0.85})`);
-      grad.addColorStop(0.5, `rgba(210, 246, 255, ${band.alpha})`);
-      grad.addColorStop(0.78, `rgba(110, 215, 240, ${band.alpha * 0.85})`);
-      grad.addColorStop(1, "rgba(95, 195, 225, 0)");
-
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.moveTo(band.x - band.skew, 0);
-      ctx.lineTo(band.x + band.w - band.skew, 0);
-      ctx.lineTo(band.x + band.w + band.skew, CANVAS_H);
-      ctx.lineTo(band.x + band.skew, CANVAS_H);
+      ctx.moveTo(0, horizonY + 4);
+      ctx.lineTo(0, 422);
+      ctx.lineTo(68, 404);
+      ctx.lineTo(142, 418);
+      ctx.lineTo(228, 392);
+      ctx.lineTo(315, 412);
+      ctx.lineTo(388, 398);
+      ctx.lineTo(480, 426);
+      ctx.lineTo(590, 416);
+      ctx.lineTo(710, 434);
+      ctx.lineTo(835, 410);
+      ctx.lineTo(932, 396);
+      ctx.lineTo(1018, 420);
+      ctx.lineTo(1110, 404);
+      ctx.lineTo(1208, 426);
+      ctx.lineTo(1280, 406);
+      ctx.lineTo(1280, horizonY + 4);
       ctx.closePath();
       ctx.fill();
 
-      // Shimmering refraction scanline streaks inside each fog band
-      ctx.strokeStyle = `rgba(220, 252, 255, ${0.18 + 0.1 * Math.sin(t * 5 + band.phase)})`;
-      ctx.lineWidth = 1.5;
-      const midTop = band.x + band.w * 0.5 - band.skew;
-      const midBot = band.x + band.w * 0.5 + band.skew;
+      // Subtle moonlit ridge highlight along distant mountains
+      ctx.strokeStyle = isStorm ? "rgba(110, 180, 220, 0.12)" : "rgba(130, 218, 250, 0.22)";
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.moveTo(midTop, 0);
-      ctx.lineTo(midBot, CANVAS_H);
+      ctx.moveTo(0, 422);
+      ctx.lineTo(68, 404);
+      ctx.lineTo(142, 418);
+      ctx.lineTo(228, 392);
+      ctx.lineTo(315, 412);
+      ctx.lineTo(388, 398);
+      ctx.lineTo(480, 426);
+      ctx.moveTo(835, 410);
+      ctx.lineTo(932, 396);
+      ctx.lineTo(1018, 420);
+      ctx.lineTo(1110, 404);
+      ctx.lineTo(1208, 426);
+      ctx.lineTo(1280, 406);
       ctx.stroke();
 
-      // Edge warning ticks at top of band
-      ctx.strokeStyle = "rgba(130, 238, 255, 0.5)";
-      ctx.lineWidth = 2;
+      // 10. Mid-distance coastal headlands & pine-silhouetted shore peninsulas
+      ctx.fillStyle = "#06192c";
       ctx.beginPath();
-      ctx.moveTo(band.x - band.skew, 0);
-      ctx.lineTo(band.x + band.skew, CANVAS_H);
-      ctx.moveTo(band.x + band.w - band.skew, 0);
-      ctx.lineTo(band.x + band.w + band.skew, CANVAS_H);
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
+      ctx.moveTo(0, horizonY + 4);
+      ctx.lineTo(0, 444);
+      ctx.lineTo(46, 434);
+      ctx.lineTo(92, 438);
+      ctx.lineTo(148, 428);
+      ctx.lineTo(206, 442);
+      ctx.lineTo(276, 452);
+      ctx.lineTo(362, 440);
+      ctx.lineTo(418, 462);
+      ctx.lineTo(485, horizonY + 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // Right-side distant peninsula curving toward the lighthouse channel
+      ctx.beginPath();
+      ctx.moveTo(860, horizonY + 4);
+      ctx.lineTo(918, 456);
+      ctx.lineTo(968, 440);
+      ctx.lineTo(1030, 444);
+      ctx.lineTo(1096, 432);
+      ctx.lineTo(1190, 450);
+      ctx.lineTo(1280, 438);
+      ctx.lineTo(1280, horizonY + 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // Tiny pine silhouettes along the mid-distance left & right ridges
+      ctx.fillStyle = "#041220";
+      for (let px = 18; px < 195; px += 14) {
+        const py = 436 + Math.sin(px * 0.08) * 5;
+        const th = 7 + (px % 5);
+        ctx.beginPath();
+        ctx.moveTo(px, py - th);
+        ctx.lineTo(px - 3.5, py + 2);
+        ctx.lineTo(px + 3.5, py + 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+      for (let px = 948; px < 1095; px += 15) {
+        const py = 442 + Math.cos(px * 0.09) * 4;
+        const th = 7 + (px % 4);
+        ctx.beginPath();
+        ctx.moveTo(px, py - th);
+        ctx.lineTo(px - 3.5, py + 2);
+        ctx.lineTo(px + 3.5, py + 2);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Subtle warm distant harbor/village lights along shoreline
+      for (const hl of harborLights) {
+        const flicker = 0.65 + 0.35 * Math.sin(t * 2.2 + hl.phase);
+        const glow = ctx.createRadialGradient(hl.x, hl.y, 0, hl.x, hl.y, 8);
+        glow.addColorStop(0, hl.color === "#7fe9ff"
+          ? `rgba(127, 233, 255, ${0.55 * flicker})`
+          : `rgba(255, 207, 92, ${0.65 * flicker})`);
+        glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(hl.x, hl.y, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = hl.color;
+        ctx.globalAlpha = 0.78 * flicker;
+        ctx.beginPath();
+        ctx.arc(hl.x, hl.y, hl.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+
+      // 11. Deep coastal ocean gradient
+      const sea = ctx.createLinearGradient(0, horizonY, 0, CANVAS_H);
+      if (isStorm) {
+        sea.addColorStop(0, "#0b2a42");
+        sea.addColorStop(0.28, "#061d32");
+        sea.addColorStop(0.65, "#031222");
+        sea.addColorStop(1, "#010812");
+      } else {
+        sea.addColorStop(0, "#0e3758");
+        sea.addColorStop(0.24, "#082742");
+        sea.addColorStop(0.6, "#04162b");
+        sea.addColorStop(1, "#020b16");
+      }
+      ctx.fillStyle = sea;
+      ctx.fillRect(0, 470, CANVAS_W, CANVAS_H - 470);
+      ctx.fillRect(0, horizonY, CANVAS_W, CANVAS_H - horizonY);
+
+      // Shimmering animated wave lines
+      for (let row = 0; row < 9; row++) {
+        const yBase = 486 + row * 26;
+        const amp = 2.5 + row * 0.55;
+        const speed = 1.2 + row * 0.16;
+        // Subtle crisp cyan horizon reflection line
+        const hLine = ctx.createLinearGradient(0, horizonY, CANVAS_W, horizonY);
+        hLine.addColorStop(0, "rgba(56, 232, 255, 0.08)");
+        hLine.addColorStop(0.22, "rgba(180, 238, 255, 0.42)");
+        hLine.addColorStop(0.55, "rgba(56, 210, 245, 0.16)");
+        hLine.addColorStop(0.88, "rgba(255, 212, 128, 0.34)");
+        hLine.addColorStop(1, "rgba(255, 212, 128, 0.14)");
+        ctx.fillStyle = hLine;
+        ctx.fillRect(0, horizonY, CANVAS_W, 2);
+
+        // 12. Shimmering moonpath reflection column on the water below the moon
+        const moonRefX = mx;
+        for (let i = 0; i < 16; i++) {
+          const y = horizonY + 8 + i * 11;
+          const spread = 16 + i * 4.5;
+          const wobble = Math.sin(t * 2.1 + i * 0.9) * (6 + i * 0.6);
+          const alpha = (isStorm ? 0.12 : 0.22) * (1 - i / 18);
+          ctx.fillStyle = `rgba(190, 238, 255, ${alpha})`;
+          ctx.beginPath();
+          for (let x = 0; x <= CANVAS_W; x += 28) {
+            const y = yBase + Math.sin(x * 0.015 + t * speed + row * 1.4) * amp;
+            ctx.ellipse(moonRefX + wobble, y, spread, 1.8 + i * 0.12, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // 13. Subtle warm golden lighthouse beam shimmer sweeping over ocean surface
+          const beamSweepX = 820 + Math.sin(t * 0.55 + 0.9) * 240;
+          const beaconRef = ctx.createRadialGradient(beamSweepX, horizonY + 26, 8, beamSweepX, horizonY + 56, 240);
+          beaconRef.addColorStop(0, "rgba(255, 218, 120, 0.14)");
+          beaconRef.addColorStop(0.55, "rgba(255, 200, 92, 0.06)");
+          beaconRef.addColorStop(1, "rgba(255, 190, 70, 0)");
+          ctx.fillStyle = beaconRef;
+          ctx.fillRect(520, horizonY, 640, 180);
+
+          // 14. Tiny harbor light reflections on horizon water
+          for (const hl of harborLights) {
+            const flicker = 0.5 + 0.5 * Math.sin(t * 2.2 + hl.phase);
+            ctx.fillStyle = hl.color === "#7fe9ff"
+              ? `rgba(127, 233, 255, ${0.14 * flicker})`
+              : `rgba(255, 207, 92, ${0.18 * flicker})`;
+            ctx.fillRect(hl.x - 1, horizonY + 4, 2, 10 + flicker * 8);
+          }
+
+          // 15. Multi-layered animated ocean swells & crest highlights
+          for (let row = 0; row < 12; row++) {
+            const yBase = horizonY + 12 + row * 21;
+            const amp = 1.8 + row * 0.52;
+            const freq = 0.017 - row * 0.0005;
+            const speed = 0.95 + row * 0.17;
+            const dir = row % 2 === 0 ? 1 : -1;
+
+            // Subtle dark trough fill under nearer waves for depth
+            if (row > 2) {
+              ctx.beginPath();
+              ctx.moveTo(0, CANVAS_H);
+              for (let x = 0; x <= CANVAS_W; x += 28) {
+                const y =
+                  yBase +
+                  Math.sin(x * freq + t * speed * dir + row * 1.45) * amp +
+                  Math.cos(x * freq * 1.8 - t * speed * 0.6) * (amp * 0.35);
+                ctx.lineTo(x, y);
+              }
+              ctx.lineTo(CANVAS_W, CANVAS_H);
+              ctx.closePath();
+              ctx.fillStyle = `rgba(2, 12, 26, ${0.14 + row * 0.016})`;
+              ctx.fill();
+            }
+
+            // Luminous wave crest ribbon
+            ctx.beginPath();
+            for (let x = 0; x <= CANVAS_W; x += 24) {
+              const y =
+                yBase +
+                Math.sin(x * freq + t * speed * dir + row * 1.45) * amp +
+                Math.cos(x * freq * 1.8 - t * speed * 0.6) * (amp * 0.35);
+              if (x === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.strokeStyle =
+              row % 2 === 0
+                ? `rgba(110, 200, 240, ${0.14 + row * 0.012})`
+                : `rgba(255, 212, 128, ${0.06 + row * 0.008})`;
+            ctx.lineWidth = 1.4 + row * 0.12;
+            row % 3 === 0
+              ? `rgba(110, 224, 252, ${0.12 + row * 0.01})`
+              : row % 3 === 1
+                ? `rgba(255, 214, 132, ${0.065 + row * 0.007})`
+                : `rgba(74, 178, 228, ${0.09 + row * 0.008})`;
+            ctx.lineWidth = 1.1 + row * 0.1;
+            ctx.stroke();
+          }
+
+          // 16. Distant blinking navigation buoy in open bay channel
+          const buoyX = 958;
+          const buoyY = 492 + Math.sin(t * 2.2) * 2.2;
+          const buoyPulse = 0.5 + 0.5 * Math.sin(t * 3.8);
+          ctx.fillStyle = "#162d42";
+          ctx.beginPath();
+          ctx.moveTo(buoyX - 5, buoyY + 4);
+          ctx.lineTo(buoyX, buoyY - 9);
+          ctx.lineTo(buoyX + 5, buoyY + 4);
+          ctx.closePath();
+          ctx.fill();
+          const bGlow = ctx.createRadialGradient(buoyX, buoyY - 10, 0, buoyX, buoyY - 10, 12);
+          bGlow.addColorStop(0, `rgba(56, 232, 255, ${0.85 * buoyPulse})`);
+          bGlow.addColorStop(1, "rgba(56, 232, 255, 0)");
+          ctx.fillStyle = bGlow;
+          ctx.beginPath();
+          ctx.arc(buoyX, buoyY - 10, 12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = `rgba(195, 250, 255, ${0.5 + 0.5 * buoyPulse})`;
+          ctx.beginPath();
+          ctx.arc(buoyX, buoyY - 10, 2, 0, Math.PI * 2);
+          ctx.fill();
+          // Buoy reflection ripple
+          ctx.strokeStyle = `rgba(56, 232, 255, ${0.28 * buoyPulse})`;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.ellipse(buoyX, buoyY + 6, 8 + Math.sin(t * 2.6) * 2, 1.6, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // 17. Distant left offshore rock shoal with subtle foam
+          drawCoastalRockCluster(rockClusters[rockClusters.length - 1], t, 0.72);
+        }
+
+        function drawCoastalRockCluster(rock, t, opacity = 1) {
+          ctx.save();
+          ctx.globalAlpha = opacity;
+          ctx.translate(rock.cx, rock.cy);
+
+          // Base dark silhouette
+          ctx.beginPath();
+          rock.peaks.forEach(([px, py], i) => {
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.closePath();
+          const rg = ctx.createLinearGradient(-rock.w * 0.4, -rock.h * 0.6, rock.w * 0.4, rock.h * 0.4);
+          rg.addColorStop(0, "#1c3852");
+          rg.addColorStop(0.45, "#0d2034");
+          rg.addColorStop(1, "#050f1c");
+          ctx.fillStyle = rg;
+          ctx.fill();
+
+          // Faceted rock bevel highlight on moonlit/left slopes
+          ctx.beginPath();
+          ctx.moveTo(rock.peaks[0][0], rock.peaks[0][1]);
+          const midIdx = Math.floor(rock.peaks.length / 2);
+          for (let i = 1; i <= midIdx; i++) {
+            ctx.lineTo(rock.peaks[i][0], rock.peaks[i][1]);
+          }
+          ctx.lineTo(rock.peaks[midIdx][0] * 0.3, rock.peaks[0][1] - 2);
+          ctx.closePath();
+          ctx.fillStyle = "rgba(88, 168, 214, 0.18)";
+          ctx.fill();
+
+          // Crisp rim light along upper ridge
+          ctx.strokeStyle = "rgba(130, 214, 248, 0.28)";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          for (let i = 0; i < rock.peaks.length - 1; i++) {
+            const [px, py] = rock.peaks[i];
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+
+          // Animated white-cyan sea foam / surf lapping at the rock base
+          const baseY = rock.peaks[0][1];
+          const surge = Math.sin(t * 2.1 + rock.cx * 0.04) * 3.5;
+          ctx.strokeStyle = `rgba(175, 240, 255, ${0.26 + 0.14 * Math.sin(t * 2.4 + rock.cy)})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(-rock.w * 0.56 - surge * 0.5, baseY + 1);
+          ctx.quadraticCurveTo(0, baseY + 6 + Math.sin(t * 3 + rock.cx) * 2.5, rock.w * 0.56 + surge * 0.5, baseY + 1);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(255, 255, 255, ${0.14 + 0.08 * Math.cos(t * 2.8 + rock.cx)})`;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.ellipse(0, baseY + 4, rock.w * 0.62 + surge, 3.6, 0, 0, Math.PI);
+          ctx.stroke();
+
+          ctx.restore();
+        }
+
+        function drawLighthouseAndCliff(def, prismB) {
+          const t = state.ambientTime;
+          const lx = 1138;
+          const lanternY = 178;
+
+          // Distant sweeping golden lighthouse sky beam
+          const sweepAng = -0.35 + Math.sin(t * 0.55) * 0.22;
+          // 1. Volumetric sweeping golden lighthouse beams (dual Fresnel shafts)
+          const sweepAng = -0.34 + Math.sin(t * 0.55) * 0.22;
+          ctx.save();
+          ctx.translate(lx, lanternY);
+          ctx.rotate(sweepAng);
+          const skyBeam = ctx.createLinearGradient(0, 0, 420, 0);
+          skyBeam.addColorStop(0, "rgba(255, 224, 130, 0.28)");
+          skyBeam.addColorStop(1, "rgba(255, 224, 130, 0)");
+          ctx.fillStyle = skyBeam;
+          const skyBeamOuter = ctx.createLinearGradient(0, 0, 480, 0);
+          skyBeamOuter.addColorStop(0, "rgba(255, 218, 118, 0.28)");
+          skyBeamOuter.addColorStop(0.45, "rgba(255, 200, 92, 0.1)");
+          skyBeamOuter.addColorStop(1, "rgba(255, 200, 92, 0)");
+          ctx.fillStyle = skyBeamOuter;
+          ctx.beginPath();
+          ctx.moveTo(0, -14);
+          ctx.lineTo(420, -90);
+          ctx.lineTo(420, 90);
+          ctx.lineTo(480, -108);
+          ctx.lineTo(480, 108);
+          ctx.lineTo(0, 14);
+          ctx.closePath();
+          ctx.fill();
+
+          const skyBeamCore = ctx.createLinearGradient(0, 0, 340, 0);
+          skyBeamCore.addColorStop(0, "rgba(255, 248, 208, 0.42)");
+          skyBeamCore.addColorStop(1, "rgba(255, 224, 130, 0)");
+          ctx.fillStyle = skyBeamCore;
+          ctx.beginPath();
+          ctx.moveTo(0, -6);
+          ctx.lineTo(340, -34);
+          ctx.lineTo(340, 34);
+          ctx.lineTo(0, 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          // Sweeping beam toward left over the bay (behind tower dome)
+          // Opposing sweeping beam reaching across the bay & night sky
+          ctx.save();
+          ctx.translate(lx, lanternY);
+          const bayAng = Math.PI + 0.12 + Math.sin(t * 0.55 + 0.9) * 0.12;
+          ctx.rotate(bayAng);
+          const bayBeam = ctx.createLinearGradient(0, 0, 740, 0);
+          bayBeam.addColorStop(0, "rgba(255, 224, 130, 0.22)");
+          bayBeam.addColorStop(0.6, "rgba(255, 210, 110, 0.08)");
+          bayBeam.addColorStop(1, "rgba(255, 210, 110, 0)");
+          const bayBeam = ctx.createLinearGradient(0, 0, 780, 0);
+          bayBeam.addColorStop(0, "rgba(255, 228, 138, 0.24)");
+          bayBeam.addColorStop(0.5, "rgba(255, 207, 92, 0.09)");
+          bayBeam.addColorStop(1, "rgba(255, 207, 92, 0)");
+          ctx.fillStyle = bayBeam;
+          ctx.beginPath();
+          ctx.moveTo(0, -12);
+          ctx.lineTo(740, -125);
+          ctx.lineTo(740, 125);
+          ctx.lineTo(0, 12);
+          ctx.moveTo(0, -13);
+          ctx.lineTo(780, -142);
+          ctx.lineTo(780, 142);
+          ctx.lineTo(0, 13);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          // Rocky coastal headland cliff
+          ctx.fillStyle = "#081726";
+          // 2. Sculpted rocky headland cliff supporting the lighthouse
+          const cliffGrad = ctx.createLinearGradient(960, 480, 1280, 720);
+          cliffGrad.addColorStop(0, "#122a42");
+          cliffGrad.addColorStop(0.35, "#0a1b2e");
+          cliffGrad.addColorStop(1, "#040d18");
+          ctx.fillStyle = cliffGrad;
+          ctx.beginPath();
+          ctx.moveTo(960, 720);
+          ctx.lineTo(1005, 570);
+          ctx.lineTo(1042, 515);
+          ctx.lineTo(1110, 488);
+          ctx.lineTo(1280, 492);
+          ctx.moveTo(942, 720);
+          ctx.lineTo(968, 616);
+          ctx.lineTo(996, 558);
+          ctx.lineTo(1038, 512);
+          ctx.lineTo(1082, 492);
+          ctx.lineTo(1148, 486);
+          ctx.lineTo(1214, 494);
+          ctx.lineTo(1280, 488);
+          ctx.lineTo(1280, 720);
+          ctx.closePath();
+          ctx.fill();
+
+          // Cliff highlight edge
+          ctx.strokeStyle = "rgba(110, 175, 220, 0.25)";
+          ctx.lineWidth = 2;
+          // Cliff strata facets (geometric rock planes for crisp illustration feel)
+          ctx.fillStyle = "rgba(38, 86, 126, 0.22)";
+          ctx.beginPath();
+          ctx.moveTo(1005, 570);
+          ctx.lineTo(1042, 515);
+          ctx.lineTo(1110, 488);
+          ctx.lineTo(1280, 492);
+          ctx.moveTo(996, 558);
+          ctx.lineTo(1038, 512);
+          ctx.lineTo(1082, 492);
+          ctx.lineTo(1070, 560);
+          ctx.lineTo(1018, 610);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = "rgba(255, 207, 92, 0.06)";
+          ctx.beginPath();
+          ctx.moveTo(1082, 492);
+          ctx.lineTo(1148, 486);
+          ctx.lineTo(1214, 494);
+          ctx.lineTo(1188, 534);
+          ctx.lineTo(1108, 532);
+          ctx.closePath();
+          ctx.fill();
+
+          // Diagonal rock crack highlights
+          ctx.strokeStyle = "rgba(110, 185, 228, 0.22)";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(1038, 512);
+          ctx.lineTo(1082, 492);
+          ctx.lineTo(1148, 486);
+          ctx.lineTo(1214, 494);
+          ctx.lineTo(1280, 488);
+          ctx.stroke();
+
+          // Lighthouse tower body (tapered stone masonry)
+          ctx.strokeStyle = "rgba(95, 168, 212, 0.14)";
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(1058, 520);
+          ctx.lineTo(1034, 594);
+          ctx.moveTo(1122, 504);
+          ctx.lineTo(1104, 586);
+          ctx.moveTo(1196, 514);
+          ctx.lineTo(1228, 580);
+          ctx.stroke();
+
+          // Wind-bent coastal pine silhouettes beside the headland ridge
+          [
+            { x: 1054, y: 500, s: 1.0 },
+            { x: 1069, y: 496, s: 0.78 },
+            { x: 1252, y: 490, s: 1.12 },
+            { x: 1268, y: 490, s: 0.84 },
+          ].forEach((tr) => {
+            ctx.save();
+            ctx.translate(tr.x, tr.y);
+            ctx.scale(tr.s, tr.s);
+            ctx.fillStyle = "#081c2c";
+            ctx.fillRect(-1.5, -6, 3, 10);
+            ctx.fillStyle = "#0a2a3f";
+            ctx.beginPath();
+            ctx.moveTo(0, -28);
+            ctx.lineTo(-9, -10);
+            ctx.lineTo(9, -10);
+            ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(0, -20);
+            ctx.lineTo(-11, -3);
+            ctx.lineTo(11, -3);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          });
+
+          // 3. Cozy keeper's cottage nestled beside the lighthouse base
+          const cotX = 1184;
+          const cotY = 468;
+          ctx.fillStyle = "#162a3f";
+          ctx.fillRect(cotX, cotY, 54, 24);
+          // Warm beacon-lit pitched roof
+          ctx.fillStyle = "#3f222d";
+          ctx.beginPath();
+          ctx.moveTo(cotX - 5, cotY + 1);
+          ctx.lineTo(cotX + 27, cotY - 16);
+          ctx.lineTo(cotX + 59, cotY + 1);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = "rgba(255, 207, 92, 0.25)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(cotX - 5, cotY + 1);
+          ctx.lineTo(cotX + 27, cotY - 16);
+          ctx.lineTo(cotX + 59, cotY + 1);
+          ctx.stroke();
+          // Chimney
+          ctx.fillStyle = "#223952";
+          ctx.fillRect(cotX + 41, cotY - 17, 7, 13);
+          // Glowing golden cottage windows
+          [cotX + 10, cotX + 34].forEach((wx) => {
+            ctx.fillStyle = "#ffd97d";
+            ctx.shadowColor = "#ffcf5c";
+            ctx.shadowBlur = 9;
+            ctx.fillRect(wx, cotY + 7, 9, 9);
+            ctx.shadowBlur = 0;
+          });
+
+          // 4. Lighthouse stone foundation plinth
+          ctx.fillStyle = "#14273c";
+          ctx.fillRect(lx - 52, 480, 104, 14);
+          ctx.strokeStyle = "rgba(130, 185, 224, 0.24)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(lx - 52, 480, 104, 14);
+
+          // 5. Tapered lighthouse tower masonry body
+          const towerGrad = ctx.createLinearGradient(lx - 48, 0, lx + 48, 0);
+          towerGrad.addColorStop(0, "#192d45");
+          towerGrad.addColorStop(0.35, "#314e6e");
+          towerGrad.addColorStop(0.7, "#1a3049");
+          towerGrad.addColorStop(1, "#0d1b2c");
+          towerGrad.addColorStop(0, "#1d3856");
+          towerGrad.addColorStop(0.28, "#3e6288");
+          towerGrad.addColorStop(0.55, "#284768");
+          towerGrad.addColorStop(0.84, "#15283f");
+          towerGrad.addColorStop(1, "#0b1828");
+          ctx.fillStyle = towerGrad;
+          ctx.beginPath();
+          ctx.moveTo(lx - 46, 492);
+          ctx.moveTo(lx - 46, 484);
+          ctx.lineTo(lx - 28, 212);
+          ctx.lineTo(lx + 28, 212);
+          ctx.lineTo(lx + 46, 492);
+          ctx.lineTo(lx + 46, 484);
+          ctx.closePath();
+          ctx.fill();
+
+          // Classic lighthouse stripe bands (warm weathered crimson-bronze)
+          // Classic weathered crimson-bronze bands & subtle masonry joints
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(lx - 46, 492);
+          ctx.moveTo(lx - 46, 484);
+          ctx.lineTo(lx - 28, 212);
+          ctx.lineTo(lx + 28, 212);
+          ctx.lineTo(lx + 46, 492);
+          ctx.lineTo(lx + 46, 484);
+          ctx.closePath();
+          ctx.clip();
+
+          ctx.fillStyle = "#5c2732";
+          ctx.fillRect(lx - 55, 278, 110, 56);
+          ctx.fillRect(lx - 55, 392, 110, 58);
+          ctx.fillStyle = "rgba(255, 207, 92, 0.08)";
+          ctx.fillRect(lx - 52, 212, 18, 280);
+          ctx.fillStyle = "#682834";
+          ctx.fillRect(lx - 55, 272, 110, 56);
+          ctx.fillRect(lx - 55, 386, 110, 58);
+
+          // Subtle horizontal masonry stone course lines
+          ctx.strokeStyle = "rgba(6, 16, 28, 0.24)";
+          ctx.lineWidth = 0.8;
+          for (let my = 228; my < 480; my += 18) {
+            ctx.beginPath();
+            ctx.moveTo(lx - 50, my);
+            ctx.lineTo(lx + 50, my);
+            ctx.stroke();
+          }
+
+          // Moonlit cyan rim along left wall
+          const rimLeft = ctx.createLinearGradient(lx - 46, 0, lx - 20, 0);
+          rimLeft.addColorStop(0, "rgba(120, 224, 255, 0.26)");
+          rimLeft.addColorStop(1, "rgba(120, 224, 255, 0)");
+          ctx.fillStyle = rimLeft;
+          ctx.fillRect(lx - 50, 212, 30, 274);
+
+          // Subtle golden spill from lantern onto upper tower wall
+          const topSpill = ctx.createLinearGradient(lx, 212, lx, 272);
+          topSpill.addColorStop(0, "rgba(255, 215, 115, 0.22)");
+          topSpill.addColorStop(1, "rgba(255, 215, 115, 0)");
+          ctx.fillStyle = topSpill;
+          ctx.fillRect(lx - 32, 212, 64, 60);
+          ctx.restore();
+
+          // Lit tower windows
+          [255, 360, 455].forEach((wy) => {
+            // Glowing arched tower windows
+            [248, 344, 434].forEach((wy) => {
+              ctx.fillStyle = "#ffd97d";
+              ctx.shadowColor = "#ffcf5c";
+              ctx.shadowBlur = 10;
+              ctx.fillRect(lx - 4, wy, 8, 13);
+              ctx.shadowBlur = 12;
+              ctx.beginPath();
+              ctx.arc(lx, wy, 4.5, Math.PI, 0);
+              ctx.lineTo(lx + 4.5, wy + 10);
+              ctx.lineTo(lx - 4.5, wy + 10);
+              ctx.closePath();
+              ctx.fill();
+              ctx.shadowBlur = 0;
+              ctx.strokeStyle = "#162638";
+              ctx.lineWidth = 1;
+              ctx.stroke();
+            });
+
+            // Gallery balcony deck
+            ctx.fillStyle = "#162638";
+            ctx.fillRect(lx - 38, 206, 76, 10);
+            ctx.strokeStyle = "#8cb2cf";
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(lx - 36, 195, 72, 11);
+            // Ornate corbel collar & gallery balcony deck
+            ctx.fillStyle = "#1b2f44";
+            ctx.beginPath();
+            ctx.moveTo(lx - 30, 216);
+            ctx.lineTo(lx - 42, 206);
+            ctx.lineTo(lx + 42, 206);
+            ctx.lineTo(lx + 30, 216);
+            ctx.closePath();
+            ctx.fill();
+
+            // Lantern glass room & glowing golden core
+            const lanternGlow = ctx.createRadialGradient(lx, lanternY, 4, lx, lanternY, 68);
+            lanternGlow.addColorStop(0, "rgba(255, 250, 210, 0.98)");
+            lanternGlow.addColorStop(0.28, "rgba(255, 207, 92, 0.65)");
+            ctx.fillStyle = "#122233";
+            ctx.fillRect(lx - 40, 203, 80, 6);
+            // Gallery railing balusters
+            ctx.strokeStyle = "#95bcd8";
+            ctx.lineWidth = 1.4;
+            ctx.strokeRect(lx - 38, 192, 76, 11);
+            ctx.lineWidth = 1;
+            for (let rx = lx - 28; rx <= lx + 28; rx += 9) {
+              ctx.beginPath();
+              ctx.moveTo(rx, 192);
+              ctx.lineTo(rx, 203);
+              ctx.stroke();
+            }
+
+            // 6. Lantern glass room, mullions & luminous Fresnel core
+            const lanternGlow = ctx.createRadialGradient(lx, lanternY, 4, lx, lanternY, 84);
+            lanternGlow.addColorStop(0, "rgba(255, 252, 220, 0.98)");
+            lanternGlow.addColorStop(0.24, "rgba(255, 212, 102, 0.7)");
+            lanternGlow.addColorStop(0.55, "rgba(255, 190, 68, 0.22)");
+            lanternGlow.addColorStop(1, "rgba(255, 190, 60, 0)");
+            ctx.fillStyle = lanternGlow;
+            ctx.beginPath();
+            ctx.arc(lx, lanternY, 68, 0, Math.PI * 2);
+            ctx.arc(lx, lanternY, 84, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = "rgba(255, 238, 168, 0.92)";
+            ctx.fillRect(lx - 20, 160, 40, 36);
+            ctx.strokeStyle = "#203347";
+            ctx.fillStyle = "rgba(255, 240, 174, 0.94)";
+            ctx.fillRect(lx - 21, 158, 42, 36);
+            ctx.strokeStyle = "#1d3145";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(lx - 20, 160, 40, 36);
+            ctx.strokeRect(lx - 21, 158, 42, 36);
+            // Diagonal lantern mullions
+            ctx.strokeStyle = "rgba(28, 46, 66, 0.55)";
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.moveTo(lx - 21, 158);
+            ctx.lineTo(lx + 21, 194);
+            ctx.moveTo(lx + 21, 158);
+            ctx.lineTo(lx - 21, 194);
+            ctx.stroke();
+
+            // Rotating bright Fresnel core
+            // Rotating bright Fresnel core + ring pulse
+            const pulse = 1 + 0.08 * Math.sin(t * 7);
+            ctx.fillStyle = "#fffbe3";
+            ctx.fillStyle = "#fffde8";
+            ctx.beginPath();
+            ctx.arc(lx, lanternY, 10 * pulse, 0, Math.PI * 2);
+            ctx.arc(lx, lanternY, 10.5 * pulse, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Copper dome roof + lightning rod
+            ctx.fillStyle = "#27474c";
+            // Patinated teal-copper dome roof + golden finial & lightning rod
+            const domeGrad = ctx.createLinearGradient(lx - 25, 134, lx + 25, 160);
+            domeGrad.addColorStop(0, "#3d7a80");
+            domeGrad.addColorStop(0.55, "#234e54");
+            domeGrad.addColorStop(1, "#122a2e");
+            ctx.fillStyle = domeGrad;
+            ctx.beginPath();
+            ctx.arc(lx, 160, 24, Math.PI, 0);
+            ctx.arc(lx, 158, 25, Math.PI, 0);
+            ctx.fill();
+            ctx.strokeStyle = "#d4a44d";
+            ctx.lineWidth = 2;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(lx, 136);
+            ctx.lineTo(lx, 118);
+            ctx.moveTo(lx - 26, 158);
+            ctx.lineTo(lx + 26, 158);
+            ctx.stroke();
+
+            // Keep reference to prismB for slight directional reflection shimmer on tower wall
+            // Brass ball finial + lightning rod
+            ctx.fillStyle = "#ffcf5c";
+            ctx.beginPath();
+            ctx.arc(lx, 132, 3.8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#e6bc6a";
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(lx, 128);
+            ctx.lineTo(lx, 112);
+            ctx.stroke();
+
+            // Directional cyan reflection shimmer from active prism B
+            if (prismB) {
+              const refGlow = ctx.createLinearGradient(lx - 40, lanternY, lx - 10, 340);
+              refGlow.addColorStop(0, "rgba(56, 232, 255, 0.14)");
+              const refGlow = ctx.createLinearGradient(lx - 42, lanternY, lx - 10, 360);
+              refGlow.addColorStop(0, "rgba(56, 232, 255, 0.16)");
+              refGlow.addColorStop(1, "rgba(56, 232, 255, 0)");
+              ctx.fillStyle = refGlow;
+              ctx.fillRect(lx - 46, 212, 16, 200);
+              ctx.fillRect(lx - 46, 212, 18, 220);
+            }
+
+            // 7. Foreground & cliffside coastal rocks with animated lapping foam
+            for (let i = 0; i < rockClusters.length - 1; i++) {
+              drawCoastalRockCluster(rockClusters[i], t, 1);
+            }
+          }
+
+  function drawDeckAndWallFrame(def, stage, ratioMatched) {
+              // Left brass drafting pier base
+              const pier = ctx.createLinearGradient(0, 480, 0, 720);
+              pier.addColorStop(0, "#17273a");
+              pier.addColorStop(1, "#0a131f");
+              ctx.fillStyle = pier;
+              ctx.beginPath();
+              ctx.moveTo(0, 498);
+              ctx.lineTo(395, 498);
+              ctx.lineTo(425, 720);
+              ctx.lineTo(0, 720);
+              ctx.closePath();
+              ctx.fill();
+
+              // Brass pier railing & trim
+              ctx.strokeStyle = "rgba(212, 164, 77, 0.55)";
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.moveTo(0, 498);
+              ctx.lineTo(395, 498);
+              ctx.stroke();
+
+              // Giant Drawing Wall outer drop shadow
+              ctx.fillStyle = "rgba(0, 0, 0, 0.48)";
+              roundRect(ctx, WALL_BOX.x - 10, WALL_BOX.y - 6, WALL_BOX.w + 26, WALL_BOX.h + 24, 14);
+              ctx.fill();
+
+              // Giant Drawing Wall stone/slate body
+              const wallGrad = ctx.createLinearGradient(WALL_BOX.x, WALL_BOX.y, WALL_BOX.x + WALL_BOX.w, WALL_BOX.y + WALL_BOX.h);
+              wallGrad.addColorStop(0, "rgba(8, 25, 44, 0.92)");
+              wallGrad.addColorStop(0.5, "rgba(5, 18, 34, 0.94)");
+              wallGrad.addColorStop(1, "rgba(9, 26, 46, 0.92)");
+              ctx.fillStyle = wallGrad;
+              roundRect(ctx, WALL_BOX.x, WALL_BOX.y, WALL_BOX.w, WALL_BOX.h, 12);
+              ctx.fill();
+
+              // Subtle architectural grid inside giant wall
+              ctx.save();
+              roundRect(ctx, WALL_BOX.x, WALL_BOX.y, WALL_BOX.w, WALL_BOX.h, 12);
+              ctx.clip();
+
+              ctx.strokeStyle = ratioMatched
+                ? "rgba(56, 232, 255, 0.085)"
+                : "rgba(255, 185, 85, 0.07)";
+              ctx.lineWidth = 1;
+              const step = 32;
+              for (let x = WALL_BOX.x + step; x < WALL_BOX.x + WALL_BOX.w; x += step) {
+                ctx.beginPath();
+                ctx.moveTo(x, WALL_BOX.y);
+                ctx.lineTo(x, WALL_BOX.y + WALL_BOX.h);
+                ctx.stroke();
+              }
+              for (let y = WALL_BOX.y + step; y < WALL_BOX.y + WALL_BOX.h; y += step) {
+                ctx.beginPath();
+                ctx.moveTo(WALL_BOX.x, y);
+                ctx.lineTo(WALL_BOX.x + WALL_BOX.w, y);
+                ctx.stroke();
+              }
+
+              // Wall beam lock pulse sheen
+              if (state.beamFlash > 0) {
+                ctx.fillStyle = ratioMatched
+                  ? `rgba(56, 232, 255, ${state.beamFlash * 0.16})`
+                  : `rgba(255, 120, 80, ${state.beamFlash * 0.12})`;
+                ctx.fillRect(WALL_BOX.x, WALL_BOX.y, WALL_BOX.w, WALL_BOX.h);
+              }
+              ctx.restore();
+
+              // Brass mechanical bezel around giant projection wall
+              ctx.strokeStyle = ratioMatched ? "#56d6f5" : "#d4a44d";
+              ctx.lineWidth = 3;
+              roundRect(ctx, WALL_BOX.x, WALL_BOX.y, WALL_BOX.w, WALL_BOX.h, 12);
+              ctx.stroke();
+
+              ctx.strokeStyle = "rgba(245, 205, 121, 0.35)";
+              ctx.lineWidth = 1;
+              roundRect(ctx, WALL_BOX.x - 6, WALL_BOX.y - 6, WALL_BOX.w + 12, WALL_BOX.h + 12, 16);
+              ctx.stroke();
+
+              // Corner brass rivets on wall
+              [
+                [WALL_BOX.x + 12, WALL_BOX.y + 12],
+                [WALL_BOX.x + WALL_BOX.w - 12, WALL_BOX.y + 12],
+                [WALL_BOX.x + 12, WALL_BOX.y + WALL_BOX.h - 12],
+                [WALL_BOX.x + WALL_BOX.w - 12, WALL_BOX.y + WALL_BOX.h - 12],
+              ].forEach(([rx, ry]) => drawRivet(rx, ry, 5));
+
+              // Anchor pedestal pillar on far left
+              const pedGrad = ctx.createLinearGradient(ANCHOR.x - 28, ANCHOR.y, ANCHOR.x + 28, ANCHOR.y);
+              pedGrad.addColorStop(0, "#102032");
+              pedGrad.addColorStop(0.5, "#253e59");
+              pedGrad.addColorStop(1, "#0d1a29");
+              ctx.fillStyle = pedGrad;
+              ctx.fillRect(ANCHOR.x - 22, ANCHOR.y, 44, 152);
+              ctx.strokeStyle = "#b88b3b";
+              ctx.lineWidth = 2;
+              ctx.strokeRect(ANCHOR.x - 22, ANCHOR.y, 44, 152);
+
+              // Label header embedded along top of giant wall (auto-sized to text!)
+              const wallLabel = `GIANT PRISM WALL • ${stage.label.toUpperCase()}`;
+              ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
+              const wallPillW = Math.ceil(ctx.measureText(wallLabel).width) + 22;
+              ctx.fillStyle = "rgba(5, 16, 30, 0.84)";
+              roundRect(ctx, WALL_BOX.x + 18, WALL_BOX.y - 14, wallPillW, 24, 6);
+              ctx.fill();
+              ctx.strokeStyle = ratioMatched ? "rgba(56, 232, 255, 0.6)" : "rgba(245, 205, 121, 0.6)";
+              ctx.lineWidth = 1.2;
+              roundRect(ctx, WALL_BOX.x + 18, WALL_BOX.y - 14, wallPillW, 24, 6);
+              ctx.stroke();
+
+              ctx.fillStyle = ratioMatched ? "#8df3ff" : "#ffcf5c";
+              ctx.textAlign = "left";
+              ctx.fillText(wallLabel, WALL_BOX.x + 29, WALL_BOX.y + 2);
+
+              if (!ratioMatched && state.mode === "playing") {
+                ctx.fillStyle = "rgba(255, 79, 109, 0.9)";
+                ctx.font = "800 12px ui-monospace, monospace";
+                ctx.textAlign = "right";
+                ctx.fillText(
+                  `SCALE MISMATCH: ${state.ratio.toFixed(1)}× ≠ ${stage.targetRatio.toFixed(1)}×`,
+                  WALL_BOX.x + WALL_BOX.w - 18,
+                  WALL_BOX.y + 20
+                );
+              }
+              ctx.textAlign = "left";
+            }
+
+  function drawBlueprintTable(stage, ratioMatched) {
+              // Table shadow
+              ctx.fillStyle = "rgba(0, 0, 0, 0.52)";
+              roundRect(ctx, BP_BOX.x - 16, BP_BOX.y - 12, BP_BOX.w + 36, BP_BOX.h + 36, 14);
+              ctx.fill();
+
+              // Brass outer casing
+              const casing = ctx.createLinearGradient(BP_BOX.x - 12, BP_BOX.y - 12, BP_BOX.x + BP_BOX.w + 12, BP_BOX.y + BP_BOX.h + 12);
+              casing.addColorStop(0, "#75521d");
+              casing.addColorStop(0.5, "#d9a94c");
+              casing.addColorStop(1, "#5c3f14");
+              ctx.fillStyle = casing;
+              roundRect(ctx, BP_BOX.x - 10, BP_BOX.y - 10, BP_BOX.w + 20, BP_BOX.h + 20, 12);
+              ctx.fill();
+
+              // Backlit cyan drafting surface
+              const surface = ctx.createRadialGradient(BP_CENTER.x, BP_CENTER.y, 12, BP_CENTER.x, BP_CENTER.y, 130);
+              surface.addColorStop(0, "#0a3254");
+              surface.addColorStop(1, "#041629");
+              ctx.fillStyle = surface;
+              roundRect(ctx, BP_BOX.x, BP_BOX.y, BP_BOX.w, BP_BOX.h, 8);
+              ctx.fill();
+
+              // Blueprint graph grid
+              ctx.save();
+              roundRect(ctx, BP_BOX.x, BP_BOX.y, BP_BOX.w, BP_BOX.h, 8);
+              ctx.clip();
+              ctx.strokeStyle = "rgba(56, 232, 255, 0.14)";
+              ctx.lineWidth = 1;
+              for (let x = BP_BOX.x + 14; x < BP_BOX.x + BP_BOX.w; x += 14) {
+                ctx.beginPath();
+                ctx.moveTo(x, BP_BOX.y);
+                ctx.lineTo(x, BP_BOX.y + BP_BOX.h);
+                ctx.stroke();
+              }
+              for (let y = BP_BOX.y + 14; y < BP_BOX.y + BP_BOX.h; y += 14) {
+                ctx.beginPath();
+                ctx.moveTo(BP_BOX.x, y);
+                ctx.lineTo(BP_BOX.x + BP_BOX.w, y);
+                ctx.stroke();
+              }
+              ctx.restore();
+
+              // Crisp cyan inner border
+              ctx.strokeStyle = ratioMatched ? "#38e8ff" : "#ffcf5c";
+              ctx.lineWidth = 1.6;
+              roundRect(ctx, BP_BOX.x, BP_BOX.y, BP_BOX.w, BP_BOX.h, 8);
+              ctx.stroke();
+
+              // Rivets
+              [
+                [BP_BOX.x - 4, BP_BOX.y - 4],
+                [BP_BOX.x + BP_BOX.w + 4, BP_BOX.y - 4],
+                [BP_BOX.x - 4, BP_BOX.y + BP_BOX.h + 4],
+                [BP_BOX.x + BP_BOX.w + 4, BP_BOX.y + BP_BOX.h + 4],
+              ].forEach(([rx, ry]) => drawRivet(rx, ry, 3.6));
+
+              // Title tag above miniature table
+              ctx.font = "800 11px 'Segoe UI', system-ui, sans-serif";
+              ctx.fillStyle = "#8df3ff";
+              ctx.textAlign = "center";
+              ctx.fillText("MINIATURE BLUEPRINT", BP_CENTER.x, BP_BOX.y - 16);
+              ctx.font = "700 10px ui-monospace, monospace";
+              ctx.fillStyle = ratioMatched ? "#41f2a6" : "#ffcf5c";
+              ctx.fillText(`TARGET ${stage.targetRatio.toFixed(1)}×`, BP_CENTER.x, BP_BOX.y + BP_BOX.h + 24);
+              ctx.textAlign = "left";
+            }
+
+  function drawBlueprintAndProgress(stage, ratioMatched, def) {
+              const t = state.ambientTime;
+              const targetR = stage.targetRatio;
+
+              // 1. Guide lines on MINIATURE blueprint table
+              for (const seg of stage.segments) {
+                ctx.strokeStyle = "rgba(56, 232, 255, 0.34)";
+                ctx.lineWidth = 3;
+                ctx.lineCap = "round";
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.moveTo(seg.p1.x, seg.p1.y);
+                ctx.lineTo(seg.p2.x, seg.p2.y);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Traced luminous portion on blueprint
+                ctx.strokeStyle = "#38e8ff";
+                ctx.shadowColor = "#38e8ff";
+                ctx.shadowBlur = 8;
+                ctx.lineWidth = 3.5;
+                drawTracedSamples(seg.samples, 1.0, false);
+                ctx.shadowBlur = 0;
+              }
+
+              // 2. Guide lines on GIANT WALL (always at target scale ratio!)
+              for (const seg of stage.segments) {
+                const wp1 = projectPoint(seg.p1.x, seg.p1.y, targetR);
+                const wp2 = projectPoint(seg.p2.x, seg.p2.y, targetR);
+
+                // Soft blueprint glow underneath
+                ctx.strokeStyle = ratioMatched ? "rgba(56, 232, 255, 0.28)" : "rgba(255, 195, 92, 0.24)";
+                ctx.lineWidth = 10;
+                ctx.lineCap = "round";
+                ctx.beginPath();
+                ctx.moveTo(wp1.x, wp1.y);
+                ctx.lineTo(wp2.x, wp2.y);
+                ctx.stroke();
+
+                // Dashed cyan guide line
+                ctx.strokeStyle = ratioMatched ? "rgba(110, 238, 255, 0.68)" : "rgba(255, 207, 92, 0.55)";
+                ctx.lineWidth = 2.6;
+                ctx.setLineDash([10, 8]);
+                ctx.beginPath();
+                ctx.moveTo(wp1.x, wp1.y);
+                ctx.lineTo(wp2.x, wp2.y);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Completed golden molten-light line welded onto the giant wall
+                ctx.strokeStyle = "#ffe082";
+                ctx.shadowColor = "#ffcf5c";
+                ctx.shadowBlur = 14;
+                ctx.lineWidth = 5.5;
+                drawTracedSamples(seg.samples, targetR, true);
+                ctx.shadowBlur = 0;
+              }
+
+              // 3. If scale ratio doesn't match, show a translucent preview silhouette at current ratio
+              if (!ratioMatched) {
+                ctx.save();
+                ctx.globalAlpha = 0.22 + 0.08 * Math.sin(t * 7);
+                ctx.strokeStyle = "#ff6d87";
+                ctx.lineWidth = 2;
+                ctx.setLineDash([4, 4]);
+                for (const seg of stage.segments) {
+                  const gp1 = projectPoint(seg.p1.x, seg.p1.y, state.visualRatio);
+                  const gp2 = projectPoint(seg.p2.x, seg.p2.y, state.visualRatio);
+                  ctx.beginPath();
+                  ctx.moveTo(gp1.x, gp1.y);
+                  ctx.lineTo(gp2.x, gp2.y);
+                  ctx.stroke();
+                }
+                ctx.restore();
+              }
+
+              // 4. Energy Waypoint Nodes on both table and wall
+              for (const wp of stage.waypoints) {
+                const pulse = 1 + 0.2 * Math.sin(t * 5 + wp.x);
+                // Blueprint table node
+                ctx.fillStyle = wp.reached ? "#41f2a6" : "#ffcf5c";
+                ctx.beginPath();
+                ctx.arc(wp.x, wp.y, wp.reached ? 3.5 : 4.2 * pulse, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Wall node
+                const wPt = projectPoint(wp.x, wp.y, targetR);
+                if (wp.reached) {
+                  ctx.fillStyle = "#41f2a6";
+                  ctx.shadowColor = "#41f2a6";
+                  ctx.shadowBlur = 12;
+                  ctx.beginPath();
+                  ctx.arc(wPt.x, wPt.y, 6, 0, Math.PI * 2);
+                  ctx.fill();
+                  ctx.shadowBlur = 0;
+                } else {
+                  ctx.strokeStyle = "rgba(255, 207, 92, 0.78)";
+                  ctx.lineWidth = 2;
+                  ctx.beginPath();
+                  ctx.arc(wPt.x, wPt.y, 8 * pulse, 0, Math.PI * 2);
+                  ctx.stroke();
+                  ctx.fillStyle = "rgba(255, 224, 130, 0.45)";
+                  ctx.beginPath();
+                  ctx.arc(wPt.x, wPt.y, 4, 0, Math.PI * 2);
+                  ctx.fill();
+                }
+              }
+
+              // Faint sea-fog refraction wobble indicator when in Fog in Level 2
+              if (def.fogActive && state.inFog) {
+                ctx.save();
+                ctx.strokeStyle = "rgba(120, 240, 255, 0.35)";
+                ctx.lineWidth = 2;
+                const bPt = projectPoint(state.player.x, state.player.y, state.visualRatio);
+                const wobX = Math.sin(t * 22) * 10;
+                const wobY = Math.cos(t * 17) * 6;
+                ctx.beginPath();
+                ctx.arc(bPt.x + wobX, bPt.y + wobY, 16, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+              }
+            }
+
+  function drawTracedSamples(samples, ratio, onWall) {
+              let drawing = false;
+              ctx.beginPath();
+              for (let i = 0; i < samples.length; i++) {
+                const s = samples[i];
+                if (s.traced) {
+                  const pt = onWall ? projectPoint(s.x, s.y, ratio) : s;
+                  if (!drawing) {
+                    ctx.moveTo(pt.x, pt.y);
+                    drawing = true;
+                  } else {
+                    ctx.lineTo(pt.x, pt.y);
+                  }
+                } else {
+                  drawing = false;
+                }
+              }
+              ctx.stroke();
+            }
+
+  function drawTrailingShadow(stage) {
+              const hist = state.history;
+              if (hist.length < 2) return;
+
+              // Draw faded trailing ribbon behind player (both on Blueprint Table and Giant Wall!)
+              const maxPts = hist.length;
+              ctx.save();
+              ctx.lineCap = "round";
+              for (let i = 1; i < maxPts; i += 2) {
+                const frac = i / maxPts;
+                const p0 = hist[i - 1];
+                const p1 = hist[i];
+                ctx.strokeStyle = `rgba(186, 72, 255, ${frac * 0.42})`;
+                ctx.lineWidth = 1.5 + frac * 3;
+                ctx.beginPath();
+                ctx.moveTo(p0.x, p0.y);
+                ctx.lineTo(p1.x, p1.y);
+                ctx.stroke();
+
+                // Faint wall echo ribbon
+                const w0 = projectPoint(p0.x, p0.y, stage.targetRatio);
+                const w1 = projectPoint(p1.x, p1.y, stage.targetRatio);
+                ctx.strokeStyle = `rgba(170, 62, 240, ${frac * 0.25})`;
+                ctx.lineWidth = 2 + frac * 4;
+                ctx.beginPath();
+                ctx.moveTo(w0.x, w0.y);
+                ctx.lineTo(w1.x, w1.y);
+                ctx.stroke();
+              }
+              ctx.restore();
+
+              const sx = state.shadow.x;
+              const sy = state.shadow.y;
+              const sb = projectPoint(sx, sy, stage.targetRatio);
+              const t = state.ambientTime;
+
+              if (!state.shadow.armed) {
+                // Countdown ring before shadow arms at exactly 3.000s
+                const frac = Math.min(1, state.gameTimeMs / SHADOW_DELAY_MS);
+                const rem = Math.max(0, (SHADOW_DELAY_MS - state.gameTimeMs) / 1000);
+                ctx.save();
+                ctx.strokeStyle = "rgba(255, 102, 138, 0.85)";
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(sx, sy, 18 * (1 - frac * 0.45), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+                ctx.stroke();
+                ctx.font = "800 10px ui-monospace, monospace";
+                ctx.fillStyle = "#ff99ad";
+                ctx.textAlign = "center";
+                ctx.fillText(`-${rem.toFixed(1)}s`, sx, sy - 20);
+                ctx.restore();
+                return;
+              }
+
+              // Armed & lethal trailing shadow hazard (Blueprint Node A')
+              const glow = ctx.createRadialGradient(sx, sy, 2, sx, sy, 28);
+              glow.addColorStop(0, "rgba(255, 65, 110, 0.95)");
+              glow.addColorStop(0.45, "rgba(148, 38, 224, 0.6)");
+              glow.addColorStop(1, "rgba(40, 0, 70, 0)");
+              ctx.fillStyle = glow;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 28, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Jagged rotating refraction ring
+              ctx.save();
+              ctx.translate(sx, sy);
+              ctx.rotate(t * 3.8);
+              ctx.strokeStyle = "#ff5b7e";
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              for (let i = 0; i < 6; i++) {
+                const a = (i / 6) * Math.PI * 2;
+                const r = i % 2 === 0 ? 12 : 7;
+                if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+                else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+              }
+              ctx.closePath();
+              ctx.stroke();
+              ctx.fillStyle = "#160324";
+              ctx.beginPath();
+              ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+
+              ctx.font = "800 9px ui-monospace, monospace";
+              ctx.fillStyle = "#ff8fa3";
+              ctx.textAlign = "center";
+              ctx.fillText("−3.0s", sx, sy - 16);
+
+              // Projected giant wall shadow echo (B')
+              const wallGlow = ctx.createRadialGradient(sb.x, sb.y, 4, sb.x, sb.y, 44);
+              wallGlow.addColorStop(0, "rgba(255, 60, 108, 0.72)");
+              wallGlow.addColorStop(0.5, "rgba(128, 28, 204, 0.4)");
+              wallGlow.addColorStop(1, "rgba(30, 0, 60, 0)");
+              ctx.fillStyle = wallGlow;
+              ctx.beginPath();
+              ctx.arc(sb.x, sb.y, 44, 0, Math.PI * 2);
+              ctx.fill();
+
+              ctx.fillStyle = "#1a042b";
+              ctx.strokeStyle = "#ff5b7e";
+              ctx.lineWidth = 2.5;
+              ctx.beginPath();
+              ctx.arc(sb.x, sb.y, 12, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.textAlign = "left";
+            }
+
+  function drawBeaconBeamToPrism(prismB, ratioMatched) {
+              const lx = 1138;
+              const lanternY = 178;
+              ctx.save();
+              const beamGrad = ctx.createLinearGradient(lx, lanternY, prismB.x, prismB.y);
+              beamGrad.addColorStop(0, "rgba(255, 240, 175, 0.48)");
+              beamGrad.addColorStop(0.55, ratioMatched ? "rgba(255, 212, 102, 0.2)" : "rgba(255, 130, 95, 0.16)");
+              beamGrad.addColorStop(1, ratioMatched ? "rgba(56, 232, 255, 0.34)" : "rgba(255, 95, 120, 0.25)");
+              ctx.fillStyle = beamGrad;
+
+              const dx = prismB.x - lx;
+              const dy = prismB.y - lanternY;
+              const len = Math.hypot(dx, dy) || 1;
+              const nx = -dy / len;
+              const ny = dx / len;
+
+              ctx.beginPath();
+              ctx.moveTo(lx + nx * 11, lanternY + ny * 11);
+              ctx.lineTo(prismB.x + nx * 24, prismB.y + ny * 24);
+              ctx.lineTo(prismB.x - nx * 24, prismB.y - ny * 24);
+              ctx.lineTo(lx - nx * 11, lanternY - ny * 11);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+
+  function drawPantographMechanism(j, ratioMatched) {
+              // Ground-projected collinear scaling ray from Anchor O -> A -> B
+              ctx.save();
+              ctx.strokeStyle = ratioMatched
+                ? "rgba(56, 232, 255, 0.25)"
+                : "rgba(255, 207, 92, 0.22)";
+              ctx.lineWidth = 1.5;
+              ctx.setLineDash([6, 6]);
+              ctx.beginPath();
+              ctx.moveTo(j.O.x, j.O.y);
+              ctx.lineTo(j.B.x, j.B.y);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.restore();
+
+              // Mechanical arm drop shadows
+              const drawShadowBar = (p1, p2, w) => {
+                ctx.strokeStyle = "rgba(0, 0, 0, 0.38)";
+                ctx.lineWidth = w;
+                ctx.lineCap = "round";
+                ctx.beginPath();
+                ctx.moveTo(p1.x + 4, p1.y + 8);
+                ctx.lineTo(p2.x + 4, p2.y + 8);
+                ctx.stroke();
+              };
+              drawShadowBar(j.O, j.C, 12);
+              drawShadowBar(j.C, j.B, 12);
+              drawShadowBar(j.D, j.A, 9);
+              drawShadowBar(j.E, j.A, 9);
+
+              // Inner parallelogram struts (polished steel + brass edge)
+              drawMechanicalBar(j.D, j.A, 7, "#6c8ea8", "#b9d7ee");
+              drawMechanicalBar(j.E, j.A, 7, "#6c8ea8", "#b9d7ee");
+
+              // Primary long pantograph brass arms (O -> C -> B)
+              drawMechanicalBar(j.O, j.C, 11, "#9b6d24", "#f5cd79");
+              drawMechanicalBar(j.C, j.B, 11, "#9b6d24", "#f5cd79");
+
+              // Fixed anchor pivot O
+              drawJointHub(j.O.x, j.O.y, 15, "#d4a44d", "#fff2c2");
+              ctx.fillStyle = "rgba(5, 16, 30, 0.88)";
+              roundRect(ctx, j.O.x - 32, j.O.y - 38, 64, 17, 4);
+              ctx.fill();
+              ctx.strokeStyle = "rgba(245, 205, 121, 0.55)";
+              ctx.lineWidth = 1;
+              roundRect(ctx, j.O.x - 32, j.O.y - 38, 64, 17, 4);
+              ctx.stroke();
+              ctx.font = "800 9.5px ui-monospace, monospace";
+              ctx.fillStyle = "#f5cd79";
+              ctx.textAlign = "center";
+              ctx.fillText("ANCHOR O", j.O.x, j.O.y - 26);
+
+              // Upper elbow pivot C
+              drawJointHub(j.C.x, j.C.y, 11, "#b88a36", "#ffe399");
+
+              // Sliding ratio collars D and E
+              drawJointHub(j.D.x, j.D.y, 8, "#3891a6", "#9df7ff");
+              drawJointHub(j.E.x, j.E.y, 8, "#3891a6", "#9df7ff");
+
+              // Current scale badge attached near collar D (clamped inside viewport)
+              const badgeY = Math.max(12, j.D.y - 26);
+              ctx.fillStyle = "rgba(5, 16, 30, 0.85)";
+              roundRect(ctx, j.D.x - 24, badgeY, 48, 17, 4);
+              ctx.fill();
+              ctx.strokeStyle = ratioMatched ? "#41f2a6" : "#ffcf5c";
+              ctx.lineWidth = 1;
+              roundRect(ctx, j.D.x - 24, badgeY, 48, 17, 4);
+              ctx.stroke();
+              ctx.font = "800 10px ui-monospace, monospace";
+              ctx.fillStyle = ratioMatched ? "#41f2a6" : "#ffcf5c";
+              ctx.fillText(`${state.visualRatio.toFixed(1)}×`, j.D.x, badgeY + 12);
+              ctx.textAlign = "left";
+            }
+
+  function drawMechanicalBar(p1, p2, width, baseColor, hiColor) {
+              ctx.save();
+              ctx.lineCap = "round";
+              // Outer dark bronze edge
+              ctx.strokeStyle = "#1a1306";
+              ctx.lineWidth = width + 3;
+              ctx.beginPath();
+              ctx.moveTo(p1.x, p1.y);
+              ctx.lineTo(p2.x, p2.y);
+              ctx.stroke();
+
+              // Base body
+              ctx.strokeStyle = baseColor;
+              ctx.lineWidth = width;
+              ctx.beginPath();
+              ctx.moveTo(p1.x, p1.y);
+              ctx.lineTo(p2.x, p2.y);
+              ctx.stroke();
+
+              // Specular highlight strip
+              ctx.strokeStyle = hiColor;
+              ctx.lineWidth = Math.max(1.5, width * 0.28);
+              ctx.globalAlpha = 0.72;
+              ctx.beginPath();
+              ctx.moveTo(p1.x, p1.y);
+              ctx.lineTo(p2.x, p2.y);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+  function drawJointHub(x, y, r, rim, core) {
+              ctx.fillStyle = "#16202e";
+              ctx.beginPath();
+              ctx.arc(x, y, r + 2, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = rim;
+              ctx.beginPath();
+              ctx.arc(x, y, r, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = core;
+              ctx.beginPath();
+              ctx.arc(x, y, r * 0.44, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+  function drawRivet(x, y, r) {
+              ctx.fillStyle = "#3f2e12";
+              ctx.beginPath();
+              ctx.arc(x, y, r + 0.8, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = "#f2c970";
+              ctx.beginPath();
+              ctx.arc(x, y, r * 0.75, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+  function drawNodes(j, ratioMatched) {
+              const t = state.ambientTime;
+              const onPath = state.player.onPath;
+
+              // --- NODE A: Player Tracing Stylus ---
+              const aGlowColor = onPath ? "rgba(56, 232, 255, 0.9)" : ratioMatched ? "rgba(255, 207, 92, 0.75)" : "rgba(255, 85, 110, 0.8)";
+              const aGlow = ctx.createRadialGradient(j.A.x, j.A.y, 2, j.A.x, j.A.y, 28);
+              aGlow.addColorStop(0, aGlowColor);
+              aGlow.addColorStop(1, "rgba(0,0,0,0)");
+              ctx.fillStyle = aGlow;
+              ctx.beginPath();
+              ctx.arc(j.A.x, j.A.y, 28, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Precision crosshair ring around A
+              ctx.strokeStyle = onPath ? "#41f2a6" : ratioMatched ? "#38e8ff" : "#ff6b81";
+              ctx.lineWidth = 1.8;
+              ctx.beginPath();
+              ctx.arc(j.A.x, j.A.y, 11 + Math.sin(t * 8) * 1.4, 0, Math.PI * 2);
+              ctx.stroke();
+
+              ctx.fillStyle = "#ffffff";
+              ctx.beginPath();
+              ctx.arc(j.A.x, j.A.y, 4.5, 0, Math.PI * 2);
+              ctx.fill();
+
+              // --- NODE B: Glowing Optical Prism Emitter ---
+              const bCoreColor = onPath ? "#fff4bd" : ratioMatched ? "#9cf6ff" : "#ff94a5";
+              const bHaloColor = onPath
+                ? "rgba(255, 207, 92, 0.75)"
+                : ratioMatched
+                  ? "rgba(56, 232, 255, 0.55)"
+                  : "rgba(255, 79, 109, 0.55)";
+
+              const bGlow = ctx.createRadialGradient(j.B.x, j.B.y, 3, j.B.x, j.B.y, onPath ? 46 : 36);
+              bGlow.addColorStop(0, bCoreColor);
+              bGlow.addColorStop(0.35, bHaloColor);
+              bGlow.addColorStop(1, "rgba(0,0,0,0)");
+              ctx.fillStyle = bGlow;
+              ctx.beginPath();
+              ctx.arc(j.B.x, j.B.y, onPath ? 46 : 36, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Rotating glass triangular prism around Node B
+              ctx.save();
+              ctx.translate(j.B.x, j.B.y);
+              ctx.rotate(t * (onPath ? 2.6 : 1.1));
+              ctx.fillStyle = "rgba(180, 245, 255, 0.28)";
+              ctx.strokeStyle = onPath ? "#ffe082" : "#38e8ff";
+              ctx.lineWidth = 2.4;
+              ctx.beginPath();
+              for (let i = 0; i < 3; i++) {
+                const a = (i / 3) * Math.PI * 2 - Math.PI / 2;
+                const r = 16;
+                if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+                else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+              }
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+
+              // Energy ring gauge directly around Prism B
+              const enFrac = state.energy / 100;
+              ctx.strokeStyle = enFrac < 0.3 ? "#ff4f6d" : enFrac < 0.55 ? "#ffcf5c" : "#41f2a6";
+              ctx.lineWidth = 2.6;
+              ctx.beginPath();
+              ctx.arc(j.B.x, j.B.y, 23, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * enFrac);
+              ctx.stroke();
+
+              ctx.fillStyle = "#ffffff";
+              ctx.beginPath();
+              ctx.arc(j.B.x, j.B.y, 5.5, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Compact node callouts
+              ctx.font = "800 9.5px ui-monospace, monospace";
+              ctx.fillStyle = "#eaf6ff";
+              ctx.textAlign = "center";
+              ctx.fillText("NODE A", j.A.x, j.A.y + 22);
+              ctx.fillStyle = "#ffdf85";
+              ctx.fillText("PRISM B", j.B.x, j.B.y + 36);
+              ctx.textAlign = "left";
+            }
+
+  function drawSeaFogBands() {
+              const t = state.ambientTime;
+              for (const band of state.fogBands) {
+                ctx.save();
+                const grad = ctx.createLinearGradient(band.x, 0, band.x + band.w, 0);
+                grad.addColorStop(0, "rgba(110, 210, 235, 0)");
+                grad.addColorStop(0.22, `rgba(130, 224, 245, ${band.alpha * 0.85})`);
+                grad.addColorStop(0.5, `rgba(210, 246, 255, ${band.alpha})`);
+                grad.addColorStop(0.78, `rgba(110, 215, 240, ${band.alpha * 0.85})`);
+                grad.addColorStop(1, "rgba(95, 195, 225, 0)");
+
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.moveTo(band.x - band.skew, 0);
+                ctx.lineTo(band.x + band.w - band.skew, 0);
+                ctx.lineTo(band.x + band.w + band.skew, CANVAS_H);
+                ctx.lineTo(band.x + band.skew, CANVAS_H);
+                ctx.closePath();
+                ctx.fill();
+
+                // Shimmering refraction scanline streaks inside each fog band
+                ctx.strokeStyle = `rgba(220, 252, 255, ${0.18 + 0.1 * Math.sin(t * 5 + band.phase)})`;
+                ctx.lineWidth = 1.5;
+                const midTop = band.x + band.w * 0.5 - band.skew;
+                const midBot = band.x + band.w * 0.5 + band.skew;
+                ctx.beginPath();
+                ctx.moveTo(midTop, 0);
+                ctx.lineTo(midBot, CANVAS_H);
+                ctx.stroke();
+
+                // Edge warning ticks at top of band
+                ctx.strokeStyle = "rgba(130, 238, 255, 0.5)";
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(band.x - band.skew, 0);
+                ctx.lineTo(band.x + band.skew, CANVAS_H);
+                ctx.moveTo(band.x + band.w - band.skew, 0);
+                ctx.lineTo(band.x + band.w + band.skew, CANVAS_H);
+                ctx.stroke();
+                ctx.restore();
+              }
+            }
 
   function drawStormRain() {
-    ctx.save();
-    ctx.strokeStyle = "rgba(170, 215, 245, 0.18)";
-    ctx.lineWidth = 1;
-    const advance = state.mode !== "paused";
-    const dt = 0.016;
-    for (const r of raindrops) {
-      if (advance) {
-        r.x -= r.speed * 0.24 * dt;
-        r.y += r.speed * dt;
-        if (r.y > CANVAS_H) {
-          r.y = -20;
-          r.x = Math.random() * (CANVAS_W + 220);
-        }
-      }
-      ctx.beginPath();
-      ctx.moveTo(r.x, r.y);
-      ctx.lineTo(r.x - r.len * 0.24, r.y + r.len);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
+              ctx.save();
+              ctx.strokeStyle = "rgba(170, 215, 245, 0.18)";
+              ctx.lineWidth = 1;
+              const advance = state.mode !== "paused";
+              const dt = 0.016;
+              for (const r of raindrops) {
+                if (advance) {
+                  r.x -= r.speed * 0.24 * dt;
+                  r.y += r.speed * dt;
+                  if (r.y > CANVAS_H) {
+                    r.y = -20;
+                    r.x = Math.random() * (CANVAS_W + 220);
+                  }
+                }
+                ctx.beginPath();
+                ctx.moveTo(r.x, r.y);
+                ctx.lineTo(r.x - r.len * 0.24, r.y + r.len);
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
 
   function drawParticlesAndText() {
-    for (const p of state.particles) {
-      const alpha = Math.max(0, p.life / p.maxLife);
-      ctx.fillStyle = p.color;
-      ctx.globalAlpha = alpha;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size * alpha + 0.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
+              for (const p of state.particles) {
+                const alpha = Math.max(0, p.life / p.maxLife);
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = alpha;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size * alpha + 0.5, 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.globalAlpha = 1;
 
-    for (const ft of state.floatingTexts) {
-      const alpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.font = "800 13px 'Segoe UI', system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "rgba(2, 8, 18, 0.85)";
-      ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
-      ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, ft.x, ft.y);
-      ctx.restore();
-    }
-  }
+              for (const ft of state.floatingTexts) {
+                const alpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.font = "800 13px 'Segoe UI', system-ui, sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillStyle = "rgba(2, 8, 18, 0.85)";
+                ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+                ctx.restore();
+              }
+            }
 
   function drawDiegeticLabels(def, stage, ratioMatched) {
-    if (state.mode !== "playing") return;
+              if (state.mode !== "playing") return;
 
-    // Simple Level 1 inline guidance pill below pier
-    if (def.id === 1) {
-      ctx.save();
-      ctx.fillStyle = "rgba(4, 15, 29, 0.82)";
-      roundRect(ctx, 118, 535, 290, 56, 10);
-      ctx.fill();
-      ctx.strokeStyle = ratioMatched ? "rgba(56, 232, 255, 0.45)" : "rgba(255, 207, 92, 0.7)";
-      ctx.lineWidth = 1.4;
-      roundRect(ctx, 118, 535, 290, 56, 10);
-      ctx.stroke();
+              // Simple Level 1 inline guidance pill below pier
+              if (def.id === 1) {
+                ctx.save();
+                ctx.fillStyle = "rgba(4, 15, 29, 0.82)";
+                roundRect(ctx, 118, 535, 290, 56, 10);
+                ctx.fill();
+                ctx.strokeStyle = ratioMatched ? "rgba(56, 232, 255, 0.45)" : "rgba(255, 207, 92, 0.7)";
+                ctx.lineWidth = 1.4;
+                roundRect(ctx, 118, 535, 290, 56, 10);
+                ctx.stroke();
 
-      ctx.font = "700 11.5px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillStyle = ratioMatched ? "#8df3ff" : "#ffcf5c";
-      ctx.fillText(
-        ratioMatched
-          ? "Trace every glowing cyan segment & corner node."
-          : `Scale mismatch! Press [E] or click ${stage.targetRatio.toFixed(1)}×`,
-        134,
-        558
-      );
-      ctx.font = "600 10.5px ui-monospace, monospace";
-      ctx.fillStyle = "#a9cbe4";
-      ctx.fillText("WASD / Mouse Move  •  Shift Precision", 134, 577);
-      ctx.restore();
-    } else if (def.id === 2) {
-      ctx.save();
-      ctx.fillStyle = "rgba(18, 6, 30, 0.8)";
-      roundRect(ctx, 118, 535, 290, 56, 10);
-      ctx.fill();
-      ctx.strokeStyle = state.inFog ? "#38e8ff" : "rgba(255, 91, 126, 0.65)";
-      ctx.lineWidth = 1.4;
-      roundRect(ctx, 118, 535, 290, 56, 10);
-      ctx.stroke();
+                ctx.font = "700 11.5px 'Segoe UI', system-ui, sans-serif";
+                ctx.fillStyle = ratioMatched ? "#8df3ff" : "#ffcf5c";
+                ctx.fillText(
+                  ratioMatched
+                    ? "Trace every glowing cyan segment & corner node."
+                    : `Scale mismatch! Press [E] or click ${stage.targetRatio.toFixed(1)}×`,
+                  134,
+                  558
+                );
+                ctx.font = "600 10.5px ui-monospace, monospace";
+                ctx.fillStyle = "#a9cbe4";
+                ctx.fillText("WASD / Mouse Move  •  Shift Precision", 134, 577);
+                ctx.restore();
+              } else if (def.id === 2) {
+                ctx.save();
+                ctx.fillStyle = "rgba(18, 6, 30, 0.8)";
+                roundRect(ctx, 118, 535, 290, 56, 10);
+                ctx.fill();
+                ctx.strokeStyle = state.inFog ? "#38e8ff" : "rgba(255, 91, 126, 0.65)";
+                ctx.lineWidth = 1.4;
+                roundRect(ctx, 118, 535, 290, 56, 10);
+                ctx.stroke();
 
-      ctx.font = "700 11.5px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillStyle = state.inFog ? "#8df3ff" : "#ff9fb0";
-      ctx.fillText(
-        state.inFog
-          ? "SEA-FOG REFRACTION: Rapid energy drain!"
-          : !ratioMatched
-            ? `STAGE SHIFT! Press [E] for ${stage.targetRatio.toFixed(1)}×`
-            : "Avoid fog bands & your 3.0s trailing shadow!",
-        134,
-        558
-      );
-      ctx.font = "600 10.5px ui-monospace, monospace";
-      ctx.fillStyle = "#d3b9e8";
-      ctx.fillText(
-        `Stage ${state.stageIndex + 1}/2  •  Target ${stage.targetRatio.toFixed(1)}×`,
-        134,
-        577
-      );
-      ctx.restore();
-    }
-  }
+                ctx.font = "700 11.5px 'Segoe UI', system-ui, sans-serif";
+                ctx.fillStyle = state.inFog ? "#8df3ff" : "#ff9fb0";
+                ctx.fillText(
+                  state.inFog
+                    ? "SEA-FOG REFRACTION: Rapid energy drain!"
+                    : !ratioMatched
+                      ? `STAGE SHIFT! Press [E] for ${stage.targetRatio.toFixed(1)}×`
+                      : "Avoid fog bands & your 3.0s trailing shadow!",
+                  134,
+                  558
+                );
+                ctx.font = "600 10.5px ui-monospace, monospace";
+                ctx.fillStyle = "#d3b9e8";
+                ctx.fillText(
+                  `Stage ${state.stageIndex + 1}/2  •  Target ${stage.targetRatio.toFixed(1)}×`,
+                  134,
+                  577
+                );
+                ctx.restore();
+              }
+            }
 
   function drawDangerVignette(def) {
-    let intensity = 0;
-    let color = "255, 65, 98";
-    if (state.mode === "playing") {
-      if (state.energy < 28) {
-        intensity = Math.max(intensity, (1 - state.energy / 28) * 0.45);
-      }
-      if (def.shadowActive && state.shadow.armed && state.shadow.dist < 50) {
-        intensity = Math.max(intensity, (1 - state.shadow.dist / 50) * 0.6);
-      }
-      if (state.inFog) {
-        intensity = Math.max(intensity, 0.22);
-        color = "60, 210, 240";
-      }
-    }
-    if (intensity <= 0.01) return;
-    const vg = ctx.createRadialGradient(
-      CANVAS_W / 2,
-      CANVAS_H / 2,
-      CANVAS_H * 0.34,
-      CANVAS_W / 2,
-      CANVAS_H / 2,
-      CANVAS_W * 0.62
-    );
-    vg.addColorStop(0, "rgba(0,0,0,0)");
-    vg.addColorStop(1, `rgba(${color}, ${intensity})`);
-    ctx.fillStyle = vg;
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  }
+              let intensity = 0;
+              let color = "255, 65, 98";
+              if (state.mode === "playing") {
+                if (state.energy < 28) {
+                  intensity = Math.max(intensity, (1 - state.energy / 28) * 0.45);
+                }
+                if (def.shadowActive && state.shadow.armed && state.shadow.dist < 50) {
+                  intensity = Math.max(intensity, (1 - state.shadow.dist / 50) * 0.6);
+                }
+                if (state.inFog) {
+                  intensity = Math.max(intensity, 0.22);
+                  color = "60, 210, 240";
+                }
+              }
+              if (intensity <= 0.01) return;
+              const vg = ctx.createRadialGradient(
+                CANVAS_W / 2,
+                CANVAS_H / 2,
+                CANVAS_H * 0.34,
+                CANVAS_W / 2,
+                CANVAS_H / 2,
+                CANVAS_W * 0.62
+              );
+              vg.addColorStop(0, "rgba(0,0,0,0)");
+              vg.addColorStop(1, `rgba(${color}, ${intensity})`);
+              ctx.fillStyle = vg;
+              ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+            }
 
   function roundRect(context, x, y, w, h, r) {
-    context.beginPath();
-    context.moveTo(x + r, y);
-    context.lineTo(x + w - r, y);
-    context.quadraticCurveTo(x + w, y, x + w, y + r);
-    context.lineTo(x + w, y + h - r);
-    context.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    context.lineTo(x + r, y + h);
-    context.quadraticCurveTo(x, y + h, x, y + h - r);
-    context.lineTo(x, y + r);
-    context.quadraticCurveTo(x, y, x + r, y);
-    context.closePath();
-  }
+              context.beginPath();
+              context.moveTo(x + r, y);
+              context.lineTo(x + w - r, y);
+              context.quadraticCurveTo(x + w, y, x + w, y + r);
+              context.lineTo(x + w, y + h - r);
+              context.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+              context.lineTo(x + r, y + h);
+              context.quadraticCurveTo(x, y + h, x, y + h - r);
+              context.lineTo(x, y + r);
+              context.quadraticCurveTo(x, y, x + r, y);
+              context.closePath();
+            }
 
   // ==================== INPUT & EVENT LISTENERS ====================
   function canvasCoordsFromEvent(e) {
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = CANVAS_W / rect.width;
-    const scaleY = CANVAS_H / rect.height;
-    return {
-      x: (e.clientX - rect.left) * scaleX,
-      y: (e.clientY - rect.top) * scaleY,
-    };
-  }
+              const rect = canvas.getBoundingClientRect();
+              const scaleX = CANVAS_W / rect.width;
+              const scaleY = CANVAS_H / rect.height;
+              return {
+                x: (e.clientX - rect.left) * scaleX,
+                y: (e.clientY - rect.top) * scaleY,
+              };
+            }
 
   function togglePauseOrStart() {
-    sound.unlock();
-    if (state.helpOpen) {
-      closeHelp();
-      return;
-    }
-    if (state.mode === "menu") {
-      loadLevel(0, true);
-    } else if (state.mode === "playing") {
-      state.mode = "paused";
-      updateOverlays();
-      updateHud();
-    } else if (state.mode === "paused") {
-      state.mode = "playing";
-      updateOverlays();
-      updateHud();
-      canvas.focus();
-    } else if (state.mode === "won") {
-      if (state.levelIndex === 0) loadLevel(1, true);
-      else loadLevel(state.levelIndex, true);
-    } else if (state.mode === "lost") {
-      loadLevel(state.levelIndex, true);
-    }
-  }
+              sound.unlock();
+              if (state.helpOpen) {
+                closeHelp();
+                return;
+              }
+              if (state.mode === "menu") {
+                loadLevel(0, true);
+              } else if (state.mode === "playing") {
+                state.mode = "paused";
+                updateOverlays();
+                updateHud();
+              } else if (state.mode === "paused") {
+                state.mode = "playing";
+                updateOverlays();
+                updateHud();
+                canvas.focus();
+              } else if (state.mode === "won") {
+                if (state.levelIndex === 0) loadLevel(1, true);
+                else loadLevel(state.levelIndex, true);
+              } else if (state.mode === "lost") {
+                loadLevel(state.levelIndex, true);
+              }
+            }
 
   function openHelp() {
-    if (state.helpOpen) return;
-    state.helpReturnMode = state.mode === "playing" ? "paused" : state.mode;
-    if (state.mode === "playing") state.mode = "paused";
-    state.helpOpen = true;
-    updateOverlays();
-    updateHud();
-  }
+              if (state.helpOpen) return;
+              state.helpReturnMode = state.mode === "playing" ? "paused" : state.mode;
+              if (state.mode === "playing") state.mode = "paused";
+              state.helpOpen = true;
+              updateOverlays();
+              updateHud();
+            }
 
   function closeHelp() {
-    state.helpOpen = false;
-    state.mode = state.helpReturnMode;
-    updateOverlays();
-    updateHud();
-  }
+              state.helpOpen = false;
+              state.mode = state.helpReturnMode;
+              updateOverlays();
+              updateHud();
+            }
 
   window.addEventListener("keydown", (e) => {
-    const code = e.code;
-    if (
-      ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)
-    ) {
-      e.preventDefault();
-    }
-    sound.unlock();
+              const code = e.code;
+              if (
+                ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)
+              ) {
+                e.preventDefault();
+              }
+              sound.unlock();
 
-    if (code === "Space" && !e.repeat) {
-      togglePauseOrStart();
-      return;
-    }
-    if (code === "KeyR" && !e.repeat) {
-      if (state.mode !== "menu") loadLevel(state.levelIndex, true);
-      return;
-    }
-    if (code === "KeyM" && !e.repeat) {
-      sound.setMuted(!sound.muted);
-      dom.btnMuteIcon.textContent = sound.muted ? "🔇" : "🔊";
-      return;
-    }
-    if (code === "KeyH" && !e.repeat) {
-      if (state.helpOpen) closeHelp();
-      else openHelp();
-      return;
-    }
-    if (code === "Escape" && state.helpOpen) {
-      closeHelp();
-      return;
-    }
-    if (state.mode === "playing" && !e.repeat) {
-      if (code === "KeyQ") stepScaleRatio(-1);
-      if (code === "KeyE") stepScaleRatio(1);
-    }
-    keys.add(code);
-  });
+              if (code === "Space" && !e.repeat) {
+                togglePauseOrStart();
+                return;
+              }
+              if (code === "KeyR" && !e.repeat) {
+                if (state.mode !== "menu") loadLevel(state.levelIndex, true);
+                return;
+              }
+              if (code === "KeyM" && !e.repeat) {
+                sound.setMuted(!sound.muted);
+                dom.btnMuteIcon.textContent = sound.muted ? "🔇" : "🔊";
+                return;
+              }
+              if (code === "KeyH" && !e.repeat) {
+                if (state.helpOpen) closeHelp();
+                else openHelp();
+                return;
+              }
+              if (code === "Escape" && state.helpOpen) {
+                closeHelp();
+                return;
+              }
+              if (state.mode === "playing" && !e.repeat) {
+                if (code === "KeyQ") stepScaleRatio(-1);
+                if (code === "KeyE") stepScaleRatio(1);
+              }
+              keys.add(code);
+            });
 
-  window.addEventListener("keyup", (e) => {
-    keys.delete(e.code);
-  });
+          window.addEventListener("keyup", (e) => {
+            keys.delete(e.code);
+          });
 
-  window.addEventListener("blur", () => {
-    keys.clear();
-    pointer.down = false;
-  });
+          window.addEventListener("blur", () => {
+            keys.clear();
+            pointer.down = false;
+          });
 
-  canvas.addEventListener("pointerdown", (e) => {
-    sound.unlock();
-    const pt = canvasCoordsFromEvent(e);
-    pointer.x = pt.x;
-    pointer.y = pt.y;
-    pointer.down = true;
-    canvas.setPointerCapture(e.pointerId);
-  });
+          canvas.addEventListener("pointerdown", (e) => {
+            sound.unlock();
+            const pt = canvasCoordsFromEvent(e);
+            pointer.x = pt.x;
+            pointer.y = pt.y;
+            pointer.down = true;
+            canvas.setPointerCapture(e.pointerId);
+          });
 
-  canvas.addEventListener("pointermove", (e) => {
-    const pt = canvasCoordsFromEvent(e);
-    pointer.x = pt.x;
-    pointer.y = pt.y;
-    pointer.inside = true;
-  });
+          canvas.addEventListener("pointermove", (e) => {
+            const pt = canvasCoordsFromEvent(e);
+            pointer.x = pt.x;
+            pointer.y = pt.y;
+            pointer.inside = true;
+          });
 
-  canvas.addEventListener("pointerup", () => {
-    pointer.down = false;
-  });
+          canvas.addEventListener("pointerup", () => {
+            pointer.down = false;
+          });
 
-  canvas.addEventListener("pointercancel", () => {
-    pointer.down = false;
-  });
+          canvas.addEventListener("pointercancel", () => {
+            pointer.down = false;
+          });
 
-  canvas.addEventListener(
-    "wheel",
-    (e) => {
-      if (state.mode !== "playing") return;
-      e.preventDefault();
-      stepScaleRatio(e.deltaY < 0 ? 1 : -1);
-    },
-    { passive: false }
-  );
+          canvas.addEventListener(
+            "wheel",
+            (e) => {
+              if (state.mode !== "playing") return;
+              e.preventDefault();
+              stepScaleRatio(e.deltaY < 0 ? 1 : -1);
+            },
+            { passive: false }
+          );
 
-  // HUD & Overlay Buttons (blur after click so Space never double-triggers!)
-  dom.ratioButtons.forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.currentTarget.blur();
-      setScaleRatio(parseFloat(btn.dataset.ratio));
-      canvas.focus();
-    });
-  });
+          // HUD & Overlay Buttons (blur after click so Space never double-triggers!)
+          dom.ratioButtons.forEach((btn) => {
+            btn.addEventListener("click", (e) => {
+              e.currentTarget.blur();
+              setScaleRatio(parseFloat(btn.dataset.ratio));
+              canvas.focus();
+            });
+          });
 
-  dom.btnPause.addEventListener("click", (e) => {
-    e.currentTarget.blur();
-    togglePauseOrStart();
-  });
-  dom.btnRestart.addEventListener("click", (e) => {
-    e.currentTarget.blur();
-    loadLevel(state.levelIndex, true);
-  });
-  dom.btnMute.addEventListener("click", (e) => {
-    e.currentTarget.blur();
-    sound.unlock();
-    sound.setMuted(!sound.muted);
-    dom.btnMuteIcon.textContent = sound.muted ? "🔇" : "🔊";
-  });
-  dom.btnHelp.addEventListener("click", (e) => {
-    e.currentTarget.blur();
-    openHelp();
-  });
-  dom.btnCloseHelp.addEventListener("click", (e) => {
-    e.currentTarget.blur();
-    closeHelp();
-  });
+          dom.btnPause.addEventListener("click", (e) => {
+            e.currentTarget.blur();
+            togglePauseOrStart();
+          });
+          dom.btnRestart.addEventListener("click", (e) => {
+            e.currentTarget.blur();
+            loadLevel(state.levelIndex, true);
+          });
+          dom.btnMute.addEventListener("click", (e) => {
+            e.currentTarget.blur();
+            sound.unlock();
+            sound.setMuted(!sound.muted);
+            dom.btnMuteIcon.textContent = sound.muted ? "🔇" : "🔊";
+          });
+          dom.btnHelp.addEventListener("click", (e) => {
+            e.currentTarget.blur();
+            openHelp();
+          });
+          dom.btnCloseHelp.addEventListener("click", (e) => {
+            e.currentTarget.blur();
+            closeHelp();
+          });
 
-  dom.btnStartL1.addEventListener("click", () => loadLevel(0, true));
-  dom.btnStartL2.addEventListener("click", () => {
-    if (level2Unlocked) loadLevel(1, true);
-  });
-  if (dom.btnTitleHelp) {
-    dom.btnTitleHelp.addEventListener("click", (e) => {
-      e.currentTarget.blur();
-      openHelp();
-    });
-  }
-  if (dom.btnTitleRestart) {
-    dom.btnTitleRestart.addEventListener("click", (e) => {
-      e.currentTarget.blur();
-      loadLevel(state.levelIndex, true);
-    });
-  }
+          dom.btnStartL1.addEventListener("click", () => loadLevel(0, true));
+          dom.btnStartL2.addEventListener("click", () => {
+            if (level2Unlocked) loadLevel(1, true);
+          });
+          if (dom.btnTitleHelp) {
+            dom.btnTitleHelp.addEventListener("click", (e) => {
+              e.currentTarget.blur();
+              openHelp();
+            });
+          }
+          if (dom.btnTitleRestart) {
+            dom.btnTitleRestart.addEventListener("click", (e) => {
+              e.currentTarget.blur();
+              loadLevel(state.levelIndex, true);
+            });
+          }
 
-  dom.btnResume.addEventListener("click", togglePauseOrStart);
-  dom.btnPauseRestart.addEventListener("click", () => loadLevel(state.levelIndex, true));
-  dom.btnPauseMenu.addEventListener("click", () => loadLevel(state.levelIndex, false));
+          dom.btnResume.addEventListener("click", togglePauseOrStart);
+          dom.btnPauseRestart.addEventListener("click", () => loadLevel(state.levelIndex, true));
+          dom.btnPauseMenu.addEventListener("click", () => loadLevel(state.levelIndex, false));
 
-  dom.btnNextLevel.addEventListener("click", () => loadLevel(1, true));
-  dom.btnWinReplay.addEventListener("click", () => loadLevel(state.levelIndex, true));
-  dom.btnWinMenu.addEventListener("click", () => loadLevel(0, false));
+          dom.btnNextLevel.addEventListener("click", () => loadLevel(1, true));
+          dom.btnWinReplay.addEventListener("click", () => loadLevel(state.levelIndex, true));
+          dom.btnWinMenu.addEventListener("click", () => loadLevel(0, false));
 
-  dom.btnLoseRestart.addEventListener("click", () => loadLevel(state.levelIndex, true));
-  dom.btnLoseMenu.addEventListener("click", () => loadLevel(state.levelIndex, false));
+          dom.btnLoseRestart.addEventListener("click", () => loadLevel(state.levelIndex, true));
+          dom.btnLoseMenu.addEventListener("click", () => loadLevel(state.levelIndex, false));
 
-  // Responsive Hi-DPI canvas scaling
-  function resizeCanvas() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(CANVAS_W * dpr);
-    canvas.height = Math.round(CANVAS_H * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-  window.addEventListener("resize", resizeCanvas);
-  resizeCanvas();
+          // Responsive Hi-DPI canvas scaling
+          function resizeCanvas() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = Math.round(CANVAS_W * dpr);
+            canvas.height = Math.round(CANVAS_H * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          }
+          window.addEventListener("resize", resizeCanvas);
+          resizeCanvas();
 
-  // ==================== MAIN GAME LOOP ====================
-  let lastFrameTime = performance.now();
-  let hudAccumulator = 0;
+          // ==================== MAIN GAME LOOP ====================
+          let lastFrameTime = performance.now();
+          let hudAccumulator = 0;
 
-  function gameLoop(now) {
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
-    lastFrameTime = now;
+          function gameLoop(now) {
+            const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+            lastFrameTime = now;
 
-    update(dt);
-    render();
+            update(dt);
+            render();
 
-    hudAccumulator += dt;
-    if (hudAccumulator >= 0.05) {
-      hudAccumulator = 0;
-      updateHud();
-    }
+            hudAccumulator += dt;
+            if (hudAccumulator >= 0.05) {
+              hudAccumulator = 0;
+              updateHud();
+            }
 
-    requestAnimationFrame(gameLoop);
-  }
+            requestAnimationFrame(gameLoop);
+          }
 
-  // Boot cleanly on menu with live animated coastal lighthouse background
-  loadLevel(0, false);
-  requestAnimationFrame(gameLoop);
-})();
+          // Boot cleanly on menu with live animated coastal lighthouse background
+          loadLevel(0, false);
+          requestAnimationFrame(gameLoop);
+        }) ();
