@@ -214,6 +214,7 @@
       name: "Harbor Calibration",
       subtitle: "Introduction Stage • Lighthouse Blueprint",
       timeLimit: 120, // Generous 2:00 intro clock to learn the scaling mechanic calmly
+      requiredAccuracy: 60, // Minimum accuracy required to pass Level 1
       initialRatio: 2.0, // Starts offset so players immediately see & practice calibrating to 2.5x
       captureRadius: 14.5, // Forgiving intro capture radius
       playerSpeed: 152,
@@ -252,17 +253,18 @@
       id: 2,
       name: "Storm Refraction Finale",
       subtitle: "Twin-Prism Compass Matrix",
-      timeLimit: 92,
+      timeLimit: 68, // High-pressure reduced time limit
+      requiredAccuracy: 68, // Precision required for the finale
       initialRatio: 2.5,
-      captureRadius: 10.5,
-      playerSpeed: 168,
-      mouseSpeed: 215,
-      energyIdleDrain: 1.45,
-      energyOffPathDrain: 4.8,
-      energyOnPathDrain: 1.05,
-      energyTraceGain: 0.55,
-      energyRatioShiftCost: 1.6,
-      energyWaypointGain: 8,
+      captureRadius: 8.8, // Tighter precision tolerance
+      playerSpeed: 174,
+      mouseSpeed: 222,
+      energyIdleDrain: 1.65,
+      energyOffPathDrain: 5.8,
+      energyOnPathDrain: 1.25,
+      energyTraceGain: 0.5,
+      energyRatioShiftCost: 2.0,
+      energyWaypointGain: 7,
       fogActive: true,
       shadowActive: true,
       stages: [
@@ -270,17 +272,27 @@
           label: "Stage 1: Storm Compass",
           targetRatio: 2.5,
           polylines: [
-            [[0.0, -0.86], [0.86, 0.0], [0.0, 0.86], [-0.86, 0.0], [0.0, -0.86]],
+            // Outer compass diamond
+            [[0.0, -0.88], [0.88, 0.0], [0.0, 0.88], [-0.88, 0.0], [0.0, -0.88]],
+            // Inscribed inner square
+            [[-0.44, -0.44], [0.44, -0.44], [0.44, 0.44], [-0.44, 0.44], [-0.44, -0.44]],
+            // Diagonal & cardinal crosshairs
             [[-0.62, -0.62], [0.62, 0.62]],
             [[0.62, -0.62], [-0.62, 0.62]],
+            [[0.0, -0.88], [0.0, 0.88]],
           ],
         },
         {
           label: "Stage 2: Twin-Prism Star",
           targetRatio: 3.0,
           polylines: [
-            [[-0.76, -0.44], [0.76, -0.44], [0.0, 0.84], [-0.76, -0.44]],
-            [[0.0, -0.84], [0.76, 0.44], [-0.76, 0.44], [0.0, -0.84]],
+            // Interlocking hexagram star
+            [[-0.78, -0.45], [0.78, -0.45], [0.0, 0.86], [-0.78, -0.45]],
+            [[0.0, -0.86], [0.78, 0.45], [-0.78, 0.45], [0.0, -0.86]],
+            // Inner hexagonal prism core
+            [[0.0, -0.45], [0.39, -0.22], [0.39, 0.22], [0.0, 0.45], [-0.39, 0.22], [-0.39, -0.22], [0.0, -0.45]],
+            // Central vertical refraction axis
+            [[0.0, -0.86], [0.0, 0.86]],
           ],
         },
       ],
@@ -923,8 +935,8 @@
 
     // Subtle sea-fog refraction gust when moving inside a Level 2 fog band
     if (state.inFog) {
-      vx += Math.sin(state.ambientTime * 4.5) * 24;
-      vy += Math.cos(state.ambientTime * 3.7) * 18;
+      vx += Math.sin(state.ambientTime * 4.8) * 32;
+      vy += Math.cos(state.ambientTime * 3.9) * 24;
       sound.playFogWarning();
     }
 
@@ -991,6 +1003,8 @@
     // 3. Check Distance to Blueprint Path & Ratio Calibration
     const ratioMatched = Math.abs(state.ratio - stage.targetRatio) < 0.01;
     const isMoving = Math.hypot(vx, vy) > 12;
+    // Sea-fog refraction narrows effective capture tolerance & reduces drawing precision
+    const effectiveCaptureRadius = state.inFog ? def.captureRadius * 0.72 : def.captureRadius;
     let closestDist = Infinity;
     let newlyTraced = 0;
 
@@ -1000,11 +1014,11 @@
       if (segDist < closestDist) closestDist = segDist;
 
       // Sample tracing only when scale ratio matches!
-      if (ratioMatched && segDist <= def.captureRadius + 6) {
+      if (ratioMatched && segDist <= effectiveCaptureRadius + 6) {
         for (const smp of seg.samples) {
           if (!smp.traced) {
             const d = Math.hypot(state.player.x - smp.x, state.player.y - smp.y);
-            if (d <= def.captureRadius) {
+            if (d <= effectiveCaptureRadius) {
               smp.traced = true;
               stage.tracedSamples++;
               newlyTraced++;
@@ -1014,7 +1028,7 @@
       }
     }
 
-    const onPath = ratioMatched && closestDist <= def.captureRadius + 3;
+    const onPath = ratioMatched && closestDist <= effectiveCaptureRadius + 3;
     state.player.onPath = onPath;
 
     if (isMoving) {
@@ -1109,6 +1123,9 @@
           "#ffcf5c",
           3.2
         );
+      } else if (def.requiredAccuracy && state.accuracy < def.requiredAccuracy) {
+        triggerLose("accuracy");
+        return;
       } else {
         triggerWin();
         return;
@@ -1199,6 +1216,11 @@
       dom.loseBadge.textContent = "RESOURCE DEPLETED";
       dom.loseHeading.textContent = "BEACON EXTINGUISHED";
       dom.loseReason.textContent = "Prism energy hit 0%. Trace waypoint nodes to recharge and avoid lingering inside sea-fog bands.";
+    } else if (reason === "accuracy") {
+      const req = getCurrentLevelDef().requiredAccuracy || 60;
+      dom.loseBadge.textContent = "CALIBRATION IMPRECISE";
+      dom.loseHeading.textContent = "ACCURACY TOO LOW";
+      dom.loseReason.textContent = `You completed the blueprint at ${state.accuracy}% accuracy, but ${req}% is required to ignite the beacon.`;
     } else {
       dom.loseBadge.textContent = "TIME EXPIRED";
       dom.loseHeading.textContent = "DAWN MISSED";
@@ -3760,12 +3782,32 @@
     const t = state.ambientTime;
     for (const band of state.fogBands) {
       ctx.save();
+
+      // 1. Wide, soft, blur-like feathered blue-grey outer mist halo
+      const outerPad = 48;
+      const outerGrad = ctx.createLinearGradient(band.x - outerPad, 0, band.x + band.w + outerPad, 0);
+      outerGrad.addColorStop(0, "rgba(78, 108, 134, 0)");
+      outerGrad.addColorStop(0.24, `rgba(92, 124, 152, ${band.alpha * 0.45})`);
+      outerGrad.addColorStop(0.5, `rgba(136, 166, 192, ${band.alpha * 0.72})`);
+      outerGrad.addColorStop(0.76, `rgba(92, 124, 152, ${band.alpha * 0.45})`);
+      outerGrad.addColorStop(1, "rgba(78, 108, 134, 0)");
+
+      ctx.fillStyle = outerGrad;
+      ctx.beginPath();
+      ctx.moveTo(band.x - outerPad - band.skew, 0);
+      ctx.lineTo(band.x + band.w + outerPad - band.skew, 0);
+      ctx.lineTo(band.x + band.w + outerPad + band.skew, CANVAS_H);
+      ctx.lineTo(band.x - outerPad + band.skew, CANVAS_H);
+      ctx.closePath();
+      ctx.fill();
+
+      // 2. Core blue-grey sea-fog refraction band
       const grad = ctx.createLinearGradient(band.x, 0, band.x + band.w, 0);
-      grad.addColorStop(0, "rgba(110, 210, 235, 0)");
-      grad.addColorStop(0.22, `rgba(130, 224, 245, ${band.alpha * 0.85})`);
-      grad.addColorStop(0.5, `rgba(210, 246, 255, ${band.alpha})`);
-      grad.addColorStop(0.78, `rgba(110, 215, 240, ${band.alpha * 0.85})`);
-      grad.addColorStop(1, "rgba(95, 195, 225, 0)");
+      grad.addColorStop(0, "rgba(104, 138, 166, 0)");
+      grad.addColorStop(0.25, `rgba(122, 154, 182, ${band.alpha * 0.78})`);
+      grad.addColorStop(0.5, `rgba(168, 196, 218, ${band.alpha * 0.92})`);
+      grad.addColorStop(0.75, `rgba(116, 148, 176, ${band.alpha * 0.78})`);
+      grad.addColorStop(1, "rgba(104, 138, 166, 0)");
 
       ctx.fillStyle = grad;
       ctx.beginPath();
@@ -3776,9 +3818,24 @@
       ctx.closePath();
       ctx.fill();
 
-      // Shimmering refraction scanline streaks inside each fog band
-      ctx.strokeStyle = `rgba(220, 252, 255, ${0.18 + 0.1 * Math.sin(t * 5 + band.phase)})`;
-      ctx.lineWidth = 1.5;
+      // 3. Soft drifting mist puffs inside the band for organic blur feel
+      for (let i = 0; i < 4; i++) {
+        const frac = (i + 0.5) / 4;
+        const py = frac * CANVAS_H + Math.sin(t * 1.4 + i + band.phase) * 18;
+        const px = band.x + band.w * 0.5 + (frac - 0.5) * band.skew * 2 + Math.cos(t * 1.1 + i) * 10;
+        const r = band.w * 0.75;
+        const puff = ctx.createRadialGradient(px, py, 4, px, py, r);
+        puff.addColorStop(0, `rgba(176, 204, 224, ${band.alpha * 0.36})`);
+        puff.addColorStop(1, "rgba(104, 138, 166, 0)");
+        ctx.fillStyle = puff;
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 4. Subtle refraction shimmer streak down the band center
+      ctx.strokeStyle = `rgba(205, 228, 244, ${0.14 + 0.08 * Math.sin(t * 4.5 + band.phase)})`;
+      ctx.lineWidth = 1.6;
       const midTop = band.x + band.w * 0.5 - band.skew;
       const midBot = band.x + band.w * 0.5 + band.skew;
       ctx.beginPath();
@@ -3786,15 +3843,14 @@
       ctx.lineTo(midBot, CANVAS_H);
       ctx.stroke();
 
-      // Edge warning ticks at top of band
-      ctx.strokeStyle = "rgba(130, 238, 255, 0.5)";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(band.x - band.skew, 0);
-      ctx.lineTo(band.x + band.skew, CANVAS_H);
-      ctx.moveTo(band.x + band.w - band.skew, 0);
-      ctx.lineTo(band.x + band.w + band.skew, CANVAS_H);
-      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 5. Blue-grey visibility veil when the player is inside sea fog
+    if (state.inFog) {
+      ctx.save();
+      ctx.fillStyle = "rgba(86, 118, 146, 0.22)";
+      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
       ctx.restore();
     }
   }
