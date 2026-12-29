@@ -221,6 +221,8 @@
       energyIdleDrain: 0.9,
       energyOffPathDrain: 3.5,
       energyOnPathDrain: 0.75,
+      energyTraceGain: 0.65, // Accurate on-path tracing restores energy
+      energyRatioShiftCost: 1.2, // Adjusting pantograph linkage uses energy
       energyWaypointGain: 7,
       fogActive: false,
       shadowActive: false,
@@ -258,6 +260,8 @@
       energyIdleDrain: 1.45,
       energyOffPathDrain: 4.8,
       energyOnPathDrain: 1.05,
+      energyTraceGain: 0.55,
+      energyRatioShiftCost: 1.6,
       energyWaypointGain: 8,
       fogActive: true,
       shadowActive: true,
@@ -464,6 +468,8 @@
     score: 0,
     timeLeft: 75,
     energy: 100,
+    energyState: "steady", // 'steady' | 'gain' | 'drain' | 'low'
+    energyGainFlash: 0,
     gameTimeMs: 0, // Monotonic playing clock (pauses cleanly!)
     ambientTime: 0,
     onPathFrames: 0,
@@ -546,6 +552,8 @@
     state.score = 0;
     state.timeLeft = def.timeLimit;
     state.energy = 100;
+    state.energyState = "steady";
+    state.energyGainFlash = 0;
     state.gameTimeMs = 0;
     state.onPathFrames = 0;
     state.movingFrames = 0;
@@ -628,11 +636,21 @@
   }
 
   function setScaleRatio(nextRatio, fromSlider = false) {
+    // Prevent adjusting the pantograph after energy reaches zero / run ended
+    if (state.mode === "lost" && state.loseType === "energy") return;
     const parsed = Math.round(Number(nextRatio) * 10) / 10;
     if (!Number.isFinite(parsed)) return;
     const clampedRatio = Math.max(MIN_SCALE_RATIO, Math.min(MAX_SCALE_RATIO, parsed));
     if (Math.abs(state.ratio - clampedRatio) < 0.001) return;
     sound.unlock();
+
+    // Adjusting the mechanical pantograph consumes energy while playing
+    const def = getCurrentLevelDef();
+    if (state.mode === "playing") {
+      const shiftCost = fromSlider ? def.energyRatioShiftCost * 0.18 : def.energyRatioShiftCost;
+      state.energy = Math.max(0, state.energy - shiftCost);
+    }
+
     state.ratio = clampedRatio;
     // Immediately keep Node A and projected Prism B inside playable area at the new ratio
     const clampedPos = clampToPlayableArea(state.player.x, state.player.y, state.ratio);
@@ -648,6 +666,11 @@
       (ft) => !ft.text.includes("CALIBRATE") && !ft.text.includes("LOCKED") && !ft.text.includes("RATIO ")
     );
     if (matched) {
+      // Reward accurate calibration with a small energy refund
+      if (state.mode === "playing" && state.energy > 0) {
+        state.energy = Math.min(100, state.energy + 2.0);
+        state.energyGainFlash = 0.5;
+      }
       spawnBurst(state.enlarged.x, state.enlarged.y, "#38e8ff", 14, 150);
       spawnFloatingText(
         WALL_BOX.x + WALL_BOX.w / 2,
@@ -664,6 +687,10 @@
         "#ffcf5c",
         1.0
       );
+    }
+    if (state.mode === "playing" && state.energy <= 0) {
+      triggerLose("energy");
+      return;
     }
     updateHud();
   }
@@ -772,6 +799,7 @@
     state.screenShake = Math.max(0, state.screenShake - dt * 2.8);
     state.stageFlash = Math.max(0, state.stageFlash - dt * 1.9);
     state.beamFlash = Math.max(0, state.beamFlash - dt * 2.4);
+    state.energyGainFlash = Math.max(0, state.energyGainFlash - dt * 2.6);
 
     // Update particles & floating texts even on win/lose screen for polish
     for (let i = state.particles.length - 1; i >= 0; i--) {
@@ -1004,6 +1032,7 @@
           if (Math.hypot(state.player.x - wp.x, state.player.y - wp.y) <= def.captureRadius + 3) {
             wp.reached = true;
             state.energy = Math.min(100, state.energy + def.energyWaypointGain);
+            state.energyGainFlash = 0.85;
             const bonus = 150 + state.combo * 25;
             state.score += bonus;
             state.combo = Math.min(12, state.combo + 1);
@@ -1017,9 +1046,14 @@
       }
     }
 
-    // 5. Scoring & Visual Feedback on Tracing
+    // 5. Scoring, Energy Recharge on Accurate Tracing & Visual Feedback
     if (newlyTraced > 0) {
       state.score += newlyTraced * (28 + state.combo * 3);
+      // Accurate on-path tracing replenishes Prism Energy (bonus while holding Shift precision)
+      const precisionMult = precision ? 1.25 : 1.0;
+      const gain = newlyTraced * def.energyTraceGain * precisionMult;
+      state.energy = Math.min(100, state.energy + gain);
+      state.energyGainFlash = 0.65;
       const bPt = projectPoint(state.player.x, state.player.y, state.ratio);
       spawnBurst(state.player.x, state.player.y, "#38e8ff", 3, 60, 1.8);
       spawnBurst(bPt.x, bPt.y, "#ffe082", 5, 130, 2.5);
@@ -1029,7 +1063,7 @@
       spawnBurst(bPt.x, bPt.y, ratioMatched ? "#ff984f" : "#ff4f6d", 1, 75, 2.0);
     }
 
-    // 6. Resource Management: Prism Energy Drain
+    // 6. Resource Management: Prism Energy Drain (using pantograph & tracing)
     let drainRate = def.energyIdleDrain;
     if (isMoving) {
       drainRate = onPath ? def.energyOnPathDrain : def.energyOffPathDrain;
@@ -1040,6 +1074,17 @@
       drainRate += 8.5;
     }
     state.energy = Math.max(0, state.energy - drainRate * dt);
+
+    // Track live resource flow state for clear HUD & diegetic feedback
+    if (state.energy < 30) {
+      state.energyState = "low";
+    } else if (state.energyGainFlash > 0.1) {
+      state.energyState = "gain";
+    } else if (isMoving && !onPath) {
+      state.energyState = "drain";
+    } else {
+      state.energyState = "steady";
+    }
 
     // 7. Check Stage Advance / Win / Lose
     const stageFrac = stage.tracedSamples / Math.max(1, stage.totalSamples);
@@ -1207,11 +1252,13 @@
 
     const en = Math.round(state.energy);
     const energyLow = en < 30;
+    const isGaining = state.energyGainFlash > 0.08 && !energyLow;
     dom.energyText.textContent = `${en}%`;
     dom.energyText.classList.toggle("energy-low", energyLow);
     dom.energyBar.style.width = `${en}%`;
     dom.energyBar.classList.toggle("energy-mid", en >= 30 && en < 55);
     dom.energyBar.classList.toggle("energy-low", energyLow);
+    dom.energyBar.classList.toggle("energy-gain", isGaining);
     if (dom.cardEnergy) dom.cardEnergy.classList.toggle("card-energy-low", energyLow && state.mode === "playing");
 
     if (def.fogActive) {
@@ -1221,6 +1268,12 @@
       } else if (state.shadow.armed && state.shadow.dist < 44) {
         dom.hazardStatus.textContent = "⚠ SHADOW CLOSE!";
         dom.hazardStatus.style.color = "#ff6680";
+      } else if (isGaining) {
+        dom.hazardStatus.textContent = "+ ACCURATE TRACE (+EN)";
+        dom.hazardStatus.style.color = "#3ef2a8";
+      } else if (energyLow && state.mode === "playing") {
+        dom.hazardStatus.textContent = "⚠ LOW ENERGY — TRACE!";
+        dom.hazardStatus.style.color = "#ff7d95";
       } else {
         const armLeft = Math.max(0, (SHADOW_DELAY_MS - state.gameTimeMs) / 1000);
         dom.hazardStatus.textContent = state.shadow.armed
@@ -1228,8 +1281,17 @@
           : `SHADOW ARMS ${armLeft.toFixed(1)}s`;
         dom.hazardStatus.style.color = "#9cc5e3";
       }
+    } else if (state.mode === "playing" && energyLow) {
+      dom.hazardStatus.textContent = "⚠ LOW ENERGY — TRACE!";
+      dom.hazardStatus.style.color = "#ff7d95";
+    } else if (state.mode === "playing" && isGaining) {
+      dom.hazardStatus.textContent = "+ ACCURATE TRACE (+EN)";
+      dom.hazardStatus.style.color = "#3ef2a8";
+    } else if (state.mode === "playing" && state.energyState === "drain") {
+      dom.hazardStatus.textContent = "OFF-PATH DRAIN (−EN)";
+      dom.hazardStatus.style.color = "#ffcf5c";
     } else {
-      dom.hazardStatus.textContent = "CLEAR SKIES • L1";
+      dom.hazardStatus.textContent = "TRACE ON PATH TO RECHARGE";
       dom.hazardStatus.style.color = "#79a7c7";
     }
 
@@ -3682,6 +3744,16 @@
     // Crisp pill labels for crystal-clear two-node identification
     drawPillBadge(j.A.x, j.A.y + 24, "NODE A • TRACE", aAccent, "#edf8ff", 9);
     drawPillBadge(j.B.x, j.B.y + 42, "PRISM B • EMIT", bAccent, "#ffe89e", 9);
+    if (state.mode === "playing" && enFrac < 0.3) {
+      drawPillBadge(
+        j.B.x,
+        j.B.y - 40,
+        `LOW EN ${Math.round(state.energy)}%`,
+        "#ff4f6d",
+        "#ffb5c2",
+        8.8
+      );
+    }
   }
 
   function drawSeaFogBands() {

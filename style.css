@@ -530,6 +530,11 @@ body {
   box-shadow: 0 0 12px rgba(255, 79, 109, 0.78);
 }
 
+.fill-energy.energy-gain {
+  background: linear-gradient(90deg, #16bf82, #38e8ff, #d4fff2);
+  box-shadow: 0 0 16px rgba(56, 232, 255, 0.9), 0 0 10px rgba(62, 242, 168, 0.7);
+}
+
 .target-chip {
   font-size: 9px;
   font-weight: 800;
