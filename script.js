@@ -303,6 +303,8 @@
     overlayLose: document.getElementById("overlay-lose"),
     btnStartL1: document.getElementById("btn-start-l1"),
     btnStartL2: document.getElementById("btn-start-l2"),
+    btnTitleHelp: document.getElementById("btn-title-help"),
+    btnTitleRestart: document.getElementById("btn-title-restart"),
     l2BtnLabel: document.getElementById("l2-btn-label"),
     btnResume: document.getElementById("btn-resume"),
     btnPauseRestart: document.getElementById("btn-pause-restart"),
@@ -2457,6 +2459,18 @@
   dom.btnStartL2.addEventListener("click", () => {
     if (level2Unlocked) loadLevel(1, true);
   });
+  if (dom.btnTitleHelp) {
+    dom.btnTitleHelp.addEventListener("click", (e) => {
+      e.currentTarget.blur();
+      openHelp();
+    });
+  }
+  if (dom.btnTitleRestart) {
+    dom.btnTitleRestart.addEventListener("click", (e) => {
+      e.currentTarget.blur();
+      loadLevel(state.levelIndex, true);
+    });
+  }
 
   dom.btnResume.addEventListener("click", togglePauseOrStart);
   dom.btnPauseRestart.addEventListener("click", () => loadLevel(state.levelIndex, true));

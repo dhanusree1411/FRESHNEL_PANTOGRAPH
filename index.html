@@ -7,13 +7,46 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <!-- Ambient coastal backdrop decorations (pure CSS / SVG) -->
+  <div class="coastal-backdrop" aria-hidden="true">
+    <div class="beacon-sweep beacon-sweep-left"></div>
+    <div class="beacon-sweep beacon-sweep-right"></div>
+    <div class="nautical-grid"></div>
+    <div class="compass-watermark"></div>
+    <svg class="backdrop-waves" viewBox="0 0 1440 160" preserveAspectRatio="none">
+      <path class="wave wave-back" d="M0,78 C220,38 420,118 680,74 C940,30 1180,108 1440,62 L1440,160 L0,160 Z"></path>
+      <path class="wave wave-mid" d="M0,104 C260,136 520,64 820,102 C1080,134 1260,82 1440,100 L1440,160 L0,160 Z"></path>
+      <path class="wave wave-front" d="M0,126 C300,106 580,148 900,124 C1150,104 1320,136 1440,120 L1440,160 L0,160 Z"></path>
+    </svg>
+  </div>
+
   <div class="app-shell">
     <!-- Top HUD Bar -->
     <header class="hud-bar" aria-label="Game Heads-Up Display">
       <div class="hud-group hud-brand">
-        <div class="brand-crest" aria-hidden="true"></div>
+        <div class="brand-crest" aria-hidden="true">
+          <svg viewBox="0 0 40 40" class="crest-svg">
+            <defs>
+              <linearGradient id="crestGold" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#fff4c4" />
+                <stop offset="55%" stop-color="#ffcf5c" />
+                <stop offset="100%" stop-color="#b67617" />
+              </linearGradient>
+              <linearGradient id="crestCyan" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#d2fcff" />
+                <stop offset="50%" stop-color="#38e8ff" />
+                <stop offset="100%" stop-color="#0b86b8" />
+              </linearGradient>
+            </defs>
+            <circle cx="20" cy="20" r="17" fill="none" stroke="url(#crestGold)" stroke-width="1.5" opacity="0.8" />
+            <circle cx="20" cy="20" r="13" fill="none" stroke="#38e8ff" stroke-width="0.9" stroke-dasharray="2.5 2.5" opacity="0.7" />
+            <polygon points="20,5 29,20 20,35 11,20" fill="url(#crestCyan)" opacity="0.92" />
+            <polygon points="20,9 25,20 20,31 15,20" fill="#06192f" opacity="0.72" />
+            <circle cx="20" cy="20" r="3.4" fill="url(#crestGold)" />
+          </svg>
+        </div>
         <div class="brand-text">
-          <div class="hud-title">BEACON-PRISM</div>
+          <div class="hud-title">BEACON-PRISM <span>PANTOGRAPH</span></div>
           <div class="hud-level-row">
             <span id="hud-level" class="pill pill-level">LEVEL 1</span>
             <span id="hud-status" class="pill pill-status status-ready">READY</span>
@@ -70,17 +103,19 @@
       </div>
 
       <div class="hud-actions">
-        <button type="button" id="btn-pause" class="icon-btn" title="Start / Pause (Space)" aria-label="Start or Pause">
-          <span id="btn-pause-icon">▶</span>
+        <button type="button" id="btn-pause" class="hud-action-btn action-gold" title="Start / Pause (Space)" aria-label="Start or Pause">
+          <span id="btn-pause-icon" class="action-icon">▶</span>
         </button>
-        <button type="button" id="btn-restart" class="icon-btn" title="Restart Level (R)" aria-label="Restart">
-          ↻
+        <button type="button" id="btn-restart" class="hud-action-btn action-cyan hud-labeled-btn" title="Restart Level (R)" aria-label="Restart">
+          <span class="action-icon" aria-hidden="true">↻</span>
+          <span class="action-label">Restart</span>
         </button>
-        <button type="button" id="btn-mute" class="icon-btn" title="Toggle Sound (M)" aria-label="Toggle Sound">
-          <span id="btn-mute-icon">🔊</span>
+        <button type="button" id="btn-help" class="hud-action-btn action-cyan hud-labeled-btn" title="Instructions (H)" aria-label="Instructions">
+          <span class="action-icon" aria-hidden="true">?</span>
+          <span class="action-label">Instructions</span>
         </button>
-        <button type="button" id="btn-help" class="icon-btn" title="Instructions (H)" aria-label="Show Instructions">
-          ?
+        <button type="button" id="btn-mute" class="hud-action-btn action-neutral" title="Toggle Sound (M)" aria-label="Toggle Sound">
+          <span id="btn-mute-icon" class="action-icon">🔊</span>
         </button>
       </div>
     </header>
@@ -88,63 +123,168 @@
     <!-- Main Game Stage -->
     <main class="stage-wrap">
       <div class="canvas-frame">
+        <span class="frame-corner corner-tl" aria-hidden="true"></span>
+        <span class="frame-corner corner-tr" aria-hidden="true"></span>
+        <span class="frame-corner corner-bl" aria-hidden="true"></span>
+        <span class="frame-corner corner-br" aria-hidden="true"></span>
+
         <canvas id="gameCanvas" width="1280" height="720" tabindex="0" aria-label="Beacon-Prism Pantograph game canvas"></canvas>
 
         <!-- Title / Start Overlay -->
         <section id="overlay-title" class="overlay overlay-active" role="dialog" aria-modal="true" aria-labelledby="title-heading">
           <div class="overlay-card title-card">
-            <div class="badge-hard">HARD MODE • OPTICAL DRAFTING PUZZLE</div>
+            <span class="card-corner cc-tl" aria-hidden="true"></span>
+            <span class="card-corner cc-tr" aria-hidden="true"></span>
+            <span class="card-corner cc-bl" aria-hidden="true"></span>
+            <span class="card-corner cc-br" aria-hidden="true"></span>
+
+            <!-- Coastal Fresnel Beacon Emblem -->
+            <div class="hero-emblem" aria-hidden="true">
+              <svg viewBox="0 0 120 74" class="hero-svg">
+                <defs>
+                  <linearGradient id="rayLeft" x1="100%" y1="50%" x2="0%" y2="50%">
+                    <stop offset="0%" stop-color="#ffcf5c" stop-opacity="0.72" />
+                    <stop offset="100%" stop-color="#ffcf5c" stop-opacity="0" />
+                  </linearGradient>
+                  <linearGradient id="rayRight" x1="0%" y1="50%" x2="100%" y2="50%">
+                    <stop offset="0%" stop-color="#38e8ff" stop-opacity="0.72" />
+                    <stop offset="100%" stop-color="#38e8ff" stop-opacity="0" />
+                  </linearGradient>
+                  <linearGradient id="prismBody" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#c9fbff" />
+                    <stop offset="48%" stop-color="#38e8ff" />
+                    <stop offset="100%" stop-color="#0d6e9c" />
+                  </linearGradient>
+                  <radialGradient id="beaconCore" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#fffce0" />
+                    <stop offset="45%" stop-color="#ffcf5c" />
+                    <stop offset="100%" stop-color="#ff9f1a" stop-opacity="0" />
+                  </radialGradient>
+                </defs>
+                <!-- Sweeping lighthouse beams -->
+                <polygon points="60,34 0,10 0,58" fill="url(#rayLeft)" class="emblem-ray" />
+                <polygon points="60,34 120,10 120,58" fill="url(#rayRight)" class="emblem-ray" />
+                <!-- Concentric compass rings -->
+                <circle cx="60" cy="34" r="28" fill="none" stroke="rgba(56,232,255,0.28)" stroke-width="1" stroke-dasharray="3 4" class="emblem-ring" />
+                <circle cx="60" cy="34" r="21" fill="none" stroke="rgba(255,207,92,0.55)" stroke-width="1.2" />
+                <!-- Optical prism diamond -->
+                <polygon points="60,6 79,34 60,62 41,34" fill="url(#prismBody)" opacity="0.28" stroke="#38e8ff" stroke-width="1.4" />
+                <polygon points="60,12 72,34 60,56 48,34" fill="rgba(4,20,38,0.8)" stroke="#ffcf5c" stroke-width="1.3" />
+                <!-- Glowing Fresnel core -->
+                <circle cx="60" cy="34" r="14" fill="url(#beaconCore)" opacity="0.9" />
+                <circle cx="60" cy="34" r="4.5" fill="#fffbe0" />
+                <!-- Horizon crest lines -->
+                <line x1="16" y1="68" x2="104" y2="68" stroke="rgba(56,232,255,0.4)" stroke-width="1" />
+                <line x1="34" y1="71" x2="86" y2="71" stroke="rgba(255,207,92,0.35)" stroke-width="1" />
+              </svg>
+            </div>
+
+            <div class="badge-coastal">
+              <span class="badge-dot"></span>
+              COASTAL OPTICAL DRAFTING PUZZLE
+            </div>
+
             <h1 id="title-heading" class="game-logo">
-              BEACON-PRISM<br /><span>PANTOGRAPH</span>
+              BEACON-PRISM
+              <span class="logo-sub">PANTOGRAPH</span>
             </h1>
+
+            <div class="title-divider" aria-hidden="true">
+              <span class="divider-line line-left"></span>
+              <span class="divider-gem"></span>
+              <span class="divider-line line-right"></span>
+            </div>
+
             <p class="overlay-subtitle">
-              Calibrate the brass two-node pantograph and trace each miniature coastal blueprint onto the giant lighthouse prism wall before your beacon dims.
+              Calibrate the brass two-node pantograph and trace each glowing coastal blueprint onto the giant lighthouse prism wall before your beacon dims across the tide.
             </p>
+
+            <!-- Primary Action Row: Start Game, Instructions, Restart -->
+            <div class="primary-actions-row">
+              <button type="button" id="btn-start-l1" class="cta-btn cta-primary cta-lg">
+                <span class="btn-inline">
+                  <svg class="btn-svg" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14Z" fill="currentColor" />
+                  </svg>
+                  START GAME
+                </span>
+              </button>
+
+              <button type="button" id="btn-title-help" class="cta-btn cta-secondary cta-lg">
+                <span class="btn-inline">
+                  <svg class="btn-svg" viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2" />
+                    <path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.8-2.4 2.1-2.4 3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                    <circle cx="12" cy="17.2" r="1.2" fill="currentColor" />
+                  </svg>
+                  INSTRUCTIONS
+                </span>
+              </button>
+
+              <button type="button" id="btn-title-restart" class="cta-btn cta-gold-outline cta-lg">
+                <span class="btn-inline">
+                  <svg class="btn-svg" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 8.9" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+                    <path d="M4.5 4.2v4.7h4.7" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  RESTART
+                </span>
+              </button>
+            </div>
+
+            <!-- Compact Level Progression Row -->
+            <div class="level-strip">
+              <div class="level-chip chip-unlocked">
+                <span class="chip-dot"></span>
+                <span><strong>LVL 1</strong> Harbor Calibration</span>
+              </div>
+              <button type="button" id="btn-start-l2" class="level-chip-btn" disabled>
+                <span id="l2-btn-label">🔒 LEVEL 2 LOCKED</span>
+                <small>Storm Refraction Finale</small>
+              </button>
+            </div>
 
             <div class="guide-grid">
               <div class="guide-step">
                 <div class="guide-icon">⊕</div>
                 <div>
                   <strong>Steer Node A</strong>
-                  <span>Use <code>WASD</code> / <code>Arrows</code> or drag with the mouse inside the blueprint table. Hold <code>Shift</code> for precision.</span>
+                  <span><code>WASD</code> / <code>Arrows</code> or drag in the blueprint. Hold <code>Shift</code> for precision.</span>
                 </div>
               </div>
               <div class="guide-step">
                 <div class="guide-icon">⌖</div>
                 <div>
                   <strong>Match Scale Ratio</strong>
-                  <span>Adjust the linkage ratio with <code>Q</code> / <code>E</code>, wheel, or HUD buttons so Node B aligns with the wall schematic.</span>
+                  <span>Shift with <code>Q</code> / <code>E</code>, wheel, or HUD buttons to align the giant wall schematic.</span>
                 </div>
               </div>
               <div class="guide-step">
-                <div class="guide-icon">⚠</div>
+                <div class="guide-icon">◈</div>
                 <div>
-                  <strong>Survive Level 2</strong>
-                  <span>Dodge moving sea-fog refraction bands and the <strong>3.0s delayed shadow</strong> retracing your exact past path.</span>
+                  <strong>Dodge Fog &amp; Shadow</strong>
+                  <span>Level 2 adds sea-fog bands &amp; a <strong>3.0s delayed shadow</strong> tracing your path.</span>
                 </div>
               </div>
             </div>
 
-            <div class="level-select-row">
-              <button type="button" id="btn-start-l1" class="cta-btn cta-primary">
-                START LEVEL 1
-                <small>Harbor Calibration</small>
-              </button>
-              <button type="button" id="btn-start-l2" class="cta-btn cta-secondary" disabled>
-                <span id="l2-btn-label">🔒 LEVEL 2 LOCKED</span>
-                <small>Storm Refraction Finale</small>
-              </button>
-            </div>
-            <p class="overlay-hint">Press <code>Space</code> anytime to start or pause • <code>R</code> to restart instantly</p>
+            <p class="overlay-hint">
+              Press <code>Space</code> to start or pause • <code>H</code> for instructions • <code>R</code> to restart
+            </p>
           </div>
         </section>
 
         <!-- Pause Overlay -->
         <section id="overlay-pause" class="overlay" role="dialog" aria-modal="true" aria-labelledby="pause-heading">
           <div class="overlay-card compact-card">
+            <span class="card-corner cc-tl" aria-hidden="true"></span>
+            <span class="card-corner cc-tr" aria-hidden="true"></span>
+            <span class="card-corner cc-bl" aria-hidden="true"></span>
+            <span class="card-corner cc-br" aria-hidden="true"></span>
+
             <div class="badge-muted">MECHANISM HALTED</div>
             <h2 id="pause-heading">PAUSED</h2>
-            <p class="overlay-subtitle">All timers, prism energy, and shadow delays are suspended.</p>
+            <p class="overlay-subtitle">All timers, prism energy drain, and delayed shadow trajectories are suspended.</p>
             <div class="btn-row">
               <button type="button" id="btn-resume" class="cta-btn cta-primary">RESUME</button>
               <button type="button" id="btn-pause-restart" class="cta-btn cta-secondary">RESTART</button>
@@ -155,15 +295,20 @@
 
         <!-- Instructions Overlay -->
         <section id="overlay-help" class="overlay" role="dialog" aria-modal="true" aria-labelledby="help-heading">
-          <div class="overlay-card compact-card">
+          <div class="overlay-card compact-card help-card">
+            <span class="card-corner cc-tl" aria-hidden="true"></span>
+            <span class="card-corner cc-tr" aria-hidden="true"></span>
+            <span class="card-corner cc-bl" aria-hidden="true"></span>
+            <span class="card-corner cc-br" aria-hidden="true"></span>
+
             <div class="badge-muted">OPTICAL OPERATOR MANUAL</div>
-            <h2 id="help-heading">HOW TO PLAY</h2>
+            <h2 id="help-heading">INSTRUCTIONS</h2>
             <ul class="help-list">
-              <li><strong>Objective:</strong> Trace 100% of the miniature blueprint inside the left cyan drafting table to project it onto the giant coastal wall.</li>
-              <li><strong>Two-Node Linkage:</strong> Moving <em>Tracing Point A</em> moves <em>Prism Emitter B</em> along the fixed anchor ray at the selected scale ratio (<code>B = O + s·(A − O)</code>).</li>
-              <li><strong>Calibration:</strong> Match the flashing <strong>TGT</strong> scale ratio using <code>Q</code> / <code>E</code>, mouse wheel, or the HUD ratio buttons before tracing.</li>
-              <li><strong>Energy &amp; Waypoints:</strong> Prism energy steadily drains, especially off-path or inside sea fog. Hit glowing <strong>corner waypoint nodes</strong> to surge +energy and bonus points!</li>
-              <li><strong>Level 2 Hazards:</strong> Sweeping <em>sea-fog bands</em> refract the beam and drain energy fast. Your <em>3.0-second trailing shadow</em> replays your exact timestamped path and ends the run on contact.</li>
+              <li><strong>Objective:</strong> Trace 100% of the miniature blueprint inside the left cyan drafting table to project it onto the giant lighthouse prism wall.</li>
+              <li><strong>Two-Node Linkage:</strong> Moving <em>Tracing Point A</em> guides <em>Prism Emitter B</em> along the fixed anchor ray at your scale ratio (<code>B = O + s·(A − O)</code>).</li>
+              <li><strong>Calibration:</strong> Match the glowing <strong>TGT</strong> scale ratio using <code>Q</code> / <code>E</code>, mouse wheel, or the top HUD buttons before tracing.</li>
+              <li><strong>Energy &amp; Waypoints:</strong> Prism energy steadily drains off-path or in sea fog. Hit glowing <strong>corner waypoint nodes</strong> for +energy and bonus points!</li>
+              <li><strong>Level 2 Hazards:</strong> Sweeping <em>sea-fog bands</em> refract the beam and drain energy fast. Your <em>3.0-second trailing shadow</em> replays your exact path and ends the run on contact.</li>
             </ul>
             <div class="btn-row">
               <button type="button" id="btn-close-help" class="cta-btn cta-primary">GOT IT</button>
@@ -174,6 +319,11 @@
         <!-- Win Overlay -->
         <section id="overlay-win" class="overlay" role="dialog" aria-modal="true" aria-labelledby="win-heading">
           <div class="overlay-card compact-card win-card">
+            <span class="card-corner cc-tl" aria-hidden="true"></span>
+            <span class="card-corner cc-tr" aria-hidden="true"></span>
+            <span class="card-corner cc-bl" aria-hidden="true"></span>
+            <span class="card-corner cc-br" aria-hidden="true"></span>
+
             <div id="win-badge" class="badge-win">BLUEPRINT CALIBRATED</div>
             <h2 id="win-heading">BEACON IGNITED</h2>
             <p id="win-message" class="overlay-subtitle">The Fresnel crest burns bright across the bay. Level 2 is now unlocked.</p>
@@ -199,7 +349,7 @@
 
             <div class="btn-row">
               <button type="button" id="btn-next-level" class="cta-btn cta-primary">PROCEED TO LEVEL 2 →</button>
-              <button type="button" id="btn-win-replay" class="cta-btn cta-secondary">REPLAY LEVEL</button>
+              <button type="button" id="btn-win-replay" class="cta-btn cta-secondary">RESTART LEVEL</button>
               <button type="button" id="btn-win-menu" class="cta-btn cta-ghost">MENU</button>
             </div>
           </div>
@@ -208,6 +358,11 @@
         <!-- Lose Overlay -->
         <section id="overlay-lose" class="overlay" role="dialog" aria-modal="true" aria-labelledby="lose-heading">
           <div class="overlay-card compact-card lose-card">
+            <span class="card-corner cc-tl" aria-hidden="true"></span>
+            <span class="card-corner cc-tr" aria-hidden="true"></span>
+            <span class="card-corner cc-bl" aria-hidden="true"></span>
+            <span class="card-corner cc-br" aria-hidden="true"></span>
+
             <div id="lose-badge" class="badge-lose">SIGNAL LOST</div>
             <h2 id="lose-heading">BEACON EXTINGUISHED</h2>
             <p id="lose-reason" class="overlay-subtitle">You ran out of time before the blueprint was completed.</p>
@@ -232,7 +387,7 @@
             </div>
 
             <div class="btn-row">
-              <button type="button" id="btn-lose-restart" class="cta-btn cta-primary">INSTANT RESTART (R)</button>
+              <button type="button" id="btn-lose-restart" class="cta-btn cta-primary">RESTART GAME (R)</button>
               <button type="button" id="btn-lose-menu" class="cta-btn cta-ghost">MENU</button>
             </div>
           </div>
@@ -247,6 +402,7 @@
       <div class="control-pill"><kbd>Shift</kbd> Precision Mode</div>
       <div class="control-pill"><kbd>Q</kbd> / <kbd>E</kbd> Scale Ratio</div>
       <div class="control-pill"><kbd>Space</kbd> Start / Pause</div>
+      <div class="control-pill"><kbd>H</kbd> Instructions</div>
       <div class="control-pill"><kbd>R</kbd> Restart</div>
     </footer>
   </div>
