@@ -20,8 +20,10 @@
   // Giant projection wall frame on the right-center coastal bulkhead
   const WALL_BOX = { x: 392, y: 112, w: 526, h: 496 };
 
-  // Available mechanical ratios
+  // Available mechanical ratios & continuous configurable range
   const SCALE_RATIOS = [2.0, 2.5, 3.0];
+  const MIN_SCALE_RATIO = 2.0;
+  const MAX_SCALE_RATIO = 3.0;
 
   // Exact timestamp-based delay for Level 2 trailing shadow (ms)
   const SHADOW_DELAY_MS = 3000;
@@ -210,7 +212,7 @@
     {
       id: 1,
       name: "Harbor Calibration",
-      subtitle: "Fresnel Beacon Crest",
+      subtitle: "Geometric Lighthouse Schematic",
       timeLimit: 75,
       initialRatio: 2.0, // Teaches player to calibrate to 2.5x right away!
       captureRadius: 13.5,
@@ -224,14 +226,22 @@
       shadowActive: false,
       stages: [
         {
-          label: "Fresnel Crest",
+          label: "Lighthouse Schematic",
           targetRatio: 2.5,
-          // Iconic lighthouse lantern & prism diamond emblem
+          // Iconic geometric coastal lighthouse: foundation, tapered tower, cross-bands,
+          // gallery deck, lantern cupola spire, and twin symmetric beacon light rays
           polylines: [
-            [[-0.78, 0.78], [-0.42, -0.05], [0.0, -0.82], [0.42, -0.05], [0.78, 0.78], [-0.78, 0.78]],
-            [[0.0, -0.82], [0.0, 0.78]],
-            [[-0.42, -0.05], [0.42, -0.05]],
-            [[-0.86, -0.35], [0.0, -0.18], [0.86, -0.35]],
+            // Tapered tower & foundation trapezoid
+            [[-0.48, 0.78], [-0.26, -0.18], [0.26, -0.18], [0.48, 0.78], [-0.48, 0.78]],
+            // Structural horizontal tower bands (classic lighthouse stripes)
+            [[-0.40, 0.42], [0.40, 0.42]],
+            [[-0.33, 0.12], [0.33, 0.12]],
+            // Gallery overhang, lantern glass housing & pointed cupola spire
+            [[-0.40, -0.18], [-0.22, -0.44], [0.0, -0.82], [0.22, -0.44], [0.40, -0.18]],
+            [[-0.22, -0.44], [0.22, -0.44]],
+            // Twin geometric beacon rays radiating from lantern core
+            [[-0.86, -0.58], [0.0, -0.31], [0.86, -0.58]],
+            [[-0.86, -0.14], [0.0, -0.31], [0.86, -0.14]],
           ],
         },
       ],
@@ -289,6 +299,8 @@
     energyBar: document.getElementById("hud-energy-bar"),
     hazardStatus: document.getElementById("hud-hazard-status"),
     targetRatio: document.getElementById("hud-target-ratio"),
+    ratioValue: document.getElementById("hud-ratio-value"),
+    ratioSlider: document.getElementById("hud-ratio-slider"),
     ratioButtons: Array.from(document.querySelectorAll(".ratio-btn")),
     btnPause: document.getElementById("btn-pause"),
     btnPauseIcon: document.getElementById("btn-pause-icon"),
@@ -443,7 +455,10 @@
     stagesData: [],
     ratio: 2.0,
     visualRatio: 2.0,
-    player: { x: BP_CENTER.x, y: BP_CENTER.y, vx: 0, vy: 0, onPath: false },
+    player: { x: BP_CENTER.x, y: BP_CENTER.y, vx: 0, vy: 0, onPath: false, atBoundary: false },
+    enlarged: { x: BP_CENTER.x, y: BP_CENTER.y }, // Simultaneous scaled Prism B point
+    trailA: [], // Recent miniature tracing point trail [{ x, y, life }]
+    trailB: [], // Recent enlarged point trail [{ x, y, life }]
     score: 0,
     timeLeft: 75,
     energy: 100,
@@ -521,6 +536,10 @@
     state.player.vx = 0;
     state.player.vy = 0;
     state.player.onPath = false;
+    state.player.atBoundary = false;
+    state.enlarged = calculateEnlargedPoint(startPt.x, startPt.y, state.ratio);
+    state.trailA = [];
+    state.trailB = [];
 
     state.score = 0;
     state.timeLeft = def.timeLimit;
@@ -606,15 +625,19 @@
     return total > 0 ? traced / total : 0;
   }
 
-  function setScaleRatio(nextRatio) {
-    if (!SCALE_RATIOS.includes(nextRatio)) return;
-    if (state.ratio === nextRatio) return;
+  function setScaleRatio(nextRatio, fromSlider = false) {
+    const parsed = Math.round(Number(nextRatio) * 10) / 10;
+    if (!Number.isFinite(parsed)) return;
+    const clampedRatio = Math.max(MIN_SCALE_RATIO, Math.min(MAX_SCALE_RATIO, parsed));
+    if (Math.abs(state.ratio - clampedRatio) < 0.001) return;
     sound.unlock();
-    state.ratio = nextRatio;
+    state.ratio = clampedRatio;
     // Immediately keep Node A and projected Prism B inside playable area at the new ratio
     const clampedPos = clampToPlayableArea(state.player.x, state.player.y, state.ratio);
     state.player.x = clampedPos.x;
     state.player.y = clampedPos.y;
+    // Immediately recalculate corresponding enlarged Prism B point
+    state.enlarged = calculateEnlargedPoint(state.player.x, state.player.y, state.ratio);
     const matched = Math.abs(state.ratio - getTargetRatio()) < 0.01;
     sound.playRatioShift(matched);
     state.beamFlash = matched ? 1.0 : 0.35;
@@ -623,20 +646,19 @@
       (ft) => !ft.text.includes("CALIBRATE") && !ft.text.includes("LOCKED") && !ft.text.includes("RATIO ")
     );
     if (matched) {
-      const b = projectPoint(state.player.x, state.player.y, state.ratio);
-      spawnBurst(b.x, b.y, "#38e8ff", 14, 150);
+      spawnBurst(state.enlarged.x, state.enlarged.y, "#38e8ff", 14, 150);
       spawnFloatingText(
         WALL_BOX.x + WALL_BOX.w / 2,
         WALL_BOX.y + 42,
-        `LOCKED ${nextRatio.toFixed(1)}×`,
+        `LOCKED ${clampedRatio.toFixed(1)}×`,
         "#41f2a6",
         1.15
       );
-    } else {
+    } else if (!fromSlider) {
       spawnFloatingText(
         BP_CENTER.x,
         BP_BOX.y - 12,
-        `RATIO ${nextRatio.toFixed(1)}× (NEED ${getTargetRatio().toFixed(1)}×)`,
+        `RATIO ${clampedRatio.toFixed(1)}× (NEED ${getTargetRatio().toFixed(1)}×)`,
         "#ffcf5c",
         1.0
       );
@@ -645,18 +667,27 @@
   }
 
   function stepScaleRatio(dir) {
-    const idx = SCALE_RATIOS.indexOf(state.ratio);
-    const nextIdx = Math.max(0, Math.min(SCALE_RATIOS.length - 1, idx + dir));
-    setScaleRatio(SCALE_RATIOS[nextIdx]);
+    // Snap cleanly to the next or previous preset ratio even from a custom slider value
+    if (dir > 0) {
+      const next = SCALE_RATIOS.find((r) => r > state.ratio + 0.01);
+      setScaleRatio(next !== undefined ? next : MAX_SCALE_RATIO);
+    } else {
+      const prev = [...SCALE_RATIOS].reverse().find((r) => r < state.ratio - 0.01);
+      setScaleRatio(prev !== undefined ? prev : MIN_SCALE_RATIO);
+    }
   }
 
   // ==================== TRUE PANTOGRAPH KINEMATICS ====================
-  // B = O + s * (A - O)
-  function projectPoint(ax, ay, ratio = state.visualRatio) {
+  // Exact configurable scaling calculation: B = O + s * (A - O)
+  function calculateEnlargedPoint(ax, ay, ratio = state.ratio) {
     return {
       x: ANCHOR.x + ratio * (ax - ANCHOR.x),
       y: ANCHOR.y + ratio * (ay - ANCHOR.y),
     };
+  }
+
+  function projectPoint(ax, ay, ratio = state.visualRatio) {
+    return calculateEnlargedPoint(ax, ay, ratio);
   }
 
   // Solves the exact 4-bar parallelogram pantograph joint positions:
@@ -757,12 +788,29 @@
       if (ft.life <= 0) state.floatingTexts.splice(i, 1);
     }
 
+    // Gently fade existing dual motion trails every frame
+    for (let i = state.trailA.length - 1; i >= 0; i--) {
+      state.trailA[i].life -= dt * 2.2;
+      if (state.trailA[i].life <= 0) state.trailA.splice(i, 1);
+    }
+    for (let i = state.trailB.length - 1; i >= 0; i--) {
+      state.trailB[i].life -= dt * 2.2;
+      if (state.trailB[i].life <= 0) state.trailB.splice(i, 1);
+    }
+
     if (state.mode !== "playing") {
-      // Gentle idle animation on menu screen
+      // Gentle idle animation on menu screen — move BOTH miniature A and enlarged B together
       if (state.mode === "menu") {
         const t = state.ambientTime * 0.7;
-        state.player.x = BP_CENTER.x + Math.cos(t) * 32;
-        state.player.y = BP_CENTER.y + Math.sin(t * 1.4) * 26;
+        const idlePos = clampToPlayableArea(
+          BP_CENTER.x + Math.cos(t) * 32,
+          BP_CENTER.y + Math.sin(t * 1.4) * 26,
+          state.visualRatio
+        );
+        state.player.x = idlePos.x;
+        state.player.y = idlePos.y;
+        state.enlarged = calculateEnlargedPoint(state.player.x, state.player.y, state.visualRatio);
+        pushScaledTrailPoint(state.player, state.enlarged);
       }
       return;
     }
@@ -860,6 +908,12 @@
     state.player.x = clampedPlayer.x;
     state.player.y = clampedPlayer.y;
     state.player.atBoundary = clampedPlayer.clamped;
+
+    // Immediately compute corresponding enlarged Prism B point using active scaling ratio
+    state.enlarged = calculateEnlargedPoint(state.player.x, state.player.y, state.visualRatio);
+    if (Math.hypot(vx, vy) > 6) {
+      pushScaledTrailPoint(state.player, state.enlarged);
+    }
 
     // 2. Record Timestamped Movement History for Exact 3.0s Shadow Delay
     if (def.shadowActive) {
@@ -1176,6 +1230,13 @@
     const ratioMatched = Math.abs(state.ratio - target) < 0.01;
     dom.targetRatio.textContent = `TGT ${target.toFixed(1)}×`;
     dom.targetRatio.classList.toggle("target-mismatch", !ratioMatched && state.mode === "playing");
+    if (dom.ratioValue) {
+      dom.ratioValue.textContent = `${state.ratio.toFixed(1)}×`;
+      dom.ratioValue.style.color = ratioMatched ? "#3ef2a8" : "#9df7ff";
+    }
+    if (dom.ratioSlider && document.activeElement !== dom.ratioSlider) {
+      dom.ratioSlider.value = state.ratio.toFixed(1);
+    }
 
     dom.ratioButtons.forEach((btn) => {
       const r = parseFloat(btn.dataset.ratio);
@@ -1248,6 +1309,9 @@
 
     // 8. Articulated mechanical brass pantograph arms & collars
     drawPantographMechanism(joints, ratioMatched);
+
+    // 8.5 Simultaneous luminous motion trails for miniature Node A & enlarged Prism B
+    drawScaledMotionTrails(ratioMatched);
 
     // 9. Tracing Stylus Node A & Glowing Prism Emitter Node B
     drawNodes(joints, ratioMatched);
@@ -2470,34 +2534,39 @@
   }
 
   function drawBlueprintTable(stage, ratioMatched) {
-    // Table shadow
-    ctx.fillStyle = "rgba(0, 0, 0, 0.52)";
+    const pct = Math.round((stage.tracedSamples / Math.max(1, stage.totalSamples)) * 100);
+
+    // Table outer drop shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.56)";
     roundRect(ctx, BP_BOX.x - 16, BP_BOX.y - 12, BP_BOX.w + 36, BP_BOX.h + 36, 14);
     ctx.fill();
 
-    // Brass outer casing
+    // Brass outer drafting frame casing
     const casing = ctx.createLinearGradient(BP_BOX.x - 12, BP_BOX.y - 12, BP_BOX.x + BP_BOX.w + 12, BP_BOX.y + BP_BOX.h + 12);
     casing.addColorStop(0, "#75521d");
-    casing.addColorStop(0.5, "#d9a94c");
+    casing.addColorStop(0.5, "#e0b052");
     casing.addColorStop(1, "#5c3f14");
     ctx.fillStyle = casing;
     roundRect(ctx, BP_BOX.x - 10, BP_BOX.y - 10, BP_BOX.w + 20, BP_BOX.h + 20, 12);
     ctx.fill();
 
-    // Backlit cyan drafting surface
-    const surface = ctx.createRadialGradient(BP_CENTER.x, BP_CENTER.y, 12, BP_CENTER.x, BP_CENTER.y, 130);
-    surface.addColorStop(0, "#0a3254");
-    surface.addColorStop(1, "#041629");
+    // Backlit cyanotype blueprint surface
+    const surface = ctx.createRadialGradient(BP_CENTER.x, BP_CENTER.y, 8, BP_CENTER.x, BP_CENTER.y, 132);
+    surface.addColorStop(0, "#0b3d64");
+    surface.addColorStop(0.65, "#062542");
+    surface.addColorStop(1, "#031426");
     ctx.fillStyle = surface;
     roundRect(ctx, BP_BOX.x, BP_BOX.y, BP_BOX.w, BP_BOX.h, 8);
     ctx.fill();
 
-    // Blueprint graph grid
+    // Architectural blueprint graph grid, crosshair axes, compass ring & ruler ticks
     ctx.save();
     roundRect(ctx, BP_BOX.x, BP_BOX.y, BP_BOX.w, BP_BOX.h, 8);
     ctx.clip();
-    ctx.strokeStyle = "rgba(56, 232, 255, 0.14)";
-    ctx.lineWidth = 1;
+
+    // Minor cyan drafting grid
+    ctx.strokeStyle = "rgba(56, 232, 255, 0.11)";
+    ctx.lineWidth = 0.8;
     for (let x = BP_BOX.x + 14; x < BP_BOX.x + BP_BOX.w; x += 14) {
       ctx.beginPath();
       ctx.moveTo(x, BP_BOX.y);
@@ -2510,6 +2579,77 @@
       ctx.lineTo(BP_BOX.x + BP_BOX.w, y);
       ctx.stroke();
     }
+
+    // Major drafting gridlines
+    ctx.strokeStyle = "rgba(56, 232, 255, 0.2)";
+    ctx.lineWidth = 1;
+    for (let x = BP_BOX.x + 42; x < BP_BOX.x + BP_BOX.w; x += 42) {
+      ctx.beginPath();
+      ctx.moveTo(x, BP_BOX.y);
+      ctx.lineTo(x, BP_BOX.y + BP_BOX.h);
+      ctx.stroke();
+    }
+    for (let y = BP_BOX.y + 42; y < BP_BOX.y + BP_BOX.h; y += 42) {
+      ctx.beginPath();
+      ctx.moveTo(BP_BOX.x, y);
+      ctx.lineTo(BP_BOX.x + BP_BOX.w, y);
+      ctx.stroke();
+    }
+
+    // Center symmetry crosshair axis (reference centerline for lighthouse blueprint)
+    ctx.strokeStyle = "rgba(110, 238, 255, 0.24)";
+    ctx.lineWidth = 0.9;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(BP_CENTER.x, BP_BOX.y + 6);
+    ctx.lineTo(BP_CENTER.x, BP_BOX.y + BP_BOX.h - 6);
+    ctx.moveTo(BP_BOX.x + 6, BP_CENTER.y);
+    ctx.lineTo(BP_BOX.x + BP_BOX.w - 6, BP_CENTER.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Faint circular optical compass watermark centered on lantern
+    ctx.strokeStyle = "rgba(56, 232, 255, 0.14)";
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(BP_CENTER.x, BP_CENTER.y - 20, 44, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Precision ruler ticks along top and left edges
+    ctx.strokeStyle = "rgba(128, 240, 255, 0.35)";
+    ctx.lineWidth = 1;
+    for (let i = 14; i < BP_BOX.w; i += 14) {
+      const len = i % 42 === 0 ? 6 : 3.5;
+      ctx.beginPath();
+      ctx.moveTo(BP_BOX.x + i, BP_BOX.y);
+      ctx.lineTo(BP_BOX.x + i, BP_BOX.y + len);
+      ctx.moveTo(BP_BOX.x, BP_BOX.y + i);
+      ctx.lineTo(BP_BOX.x + len, BP_BOX.y + i);
+      ctx.stroke();
+    }
+
+    // Crisp corner drafting L-brackets inside table
+    ctx.strokeStyle = "rgba(155, 248, 255, 0.45)";
+    ctx.lineWidth = 1.4;
+    const bLen = 10;
+    const bx1 = BP_BOX.x + 4;
+    const by1 = BP_BOX.y + 4;
+    const bx2 = BP_BOX.x + BP_BOX.w - 4;
+    const by2 = BP_BOX.y + BP_BOX.h - 4;
+    ctx.beginPath();
+    ctx.moveTo(bx1, by1 + bLen); ctx.lineTo(bx1, by1); ctx.lineTo(bx1 + bLen, by1);
+    ctx.moveTo(bx2 - bLen, by1); ctx.lineTo(bx2, by1); ctx.lineTo(bx2, by1 + bLen);
+    ctx.moveTo(bx1, by2 - bLen); ctx.lineTo(bx1, by2); ctx.lineTo(bx1 + bLen, by2);
+    ctx.moveTo(bx2 - bLen, by2); ctx.lineTo(bx2, by2); ctx.lineTo(bx2, by2 - bLen);
+    ctx.stroke();
+
+    // Subtle schematic stamp watermark in lower-right corner
+    ctx.font = "700 7.5px ui-monospace, monospace";
+    ctx.fillStyle = "rgba(120, 234, 255, 0.36)";
+    ctx.textAlign = "right";
+    ctx.fillText("REF • 1:1", BP_BOX.x + BP_BOX.w - 6, BP_BOX.y + BP_BOX.h - 6);
+    ctx.textAlign = "left";
+
     ctx.restore();
 
     // Crisp cyan inner border (subtle brighter pulse when Node A hits playable boundary)
@@ -2525,7 +2665,7 @@
     ctx.stroke();
     ctx.restore();
 
-    // Rivets
+    // Brass corner rivets
     [
       [BP_BOX.x - 4, BP_BOX.y - 4],
       [BP_BOX.x + BP_BOX.w + 4, BP_BOX.y - 4],
@@ -2533,38 +2673,57 @@
       [BP_BOX.x + BP_BOX.w + 4, BP_BOX.y + BP_BOX.h + 4],
     ].forEach(([rx, ry]) => drawRivet(rx, ry, 3.6));
 
-    // Title tag above miniature table
-    ctx.font = "800 11px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillStyle = "#8df3ff";
-    ctx.textAlign = "center";
-    ctx.fillText("MINIATURE BLUEPRINT", BP_CENTER.x, BP_BOX.y - 16);
-    ctx.font = "700 10px ui-monospace, monospace";
-    ctx.fillStyle = ratioMatched ? "#41f2a6" : "#ffcf5c";
-    ctx.fillText(`TARGET ${stage.targetRatio.toFixed(1)}×`, BP_CENTER.x, BP_BOX.y + BP_BOX.h + 24);
-    ctx.textAlign = "left";
+    // Pill title badge above miniature blueprint reference
+    drawPillBadge(
+      BP_CENTER.x,
+      BP_BOX.y - 24,
+      "BLUEPRINT REF • TRACE A",
+      ratioMatched ? "rgba(56, 232, 255, 0.72)" : "rgba(255, 207, 92, 0.72)",
+      ratioMatched ? "#9df7ff" : "#ffe28a",
+      9.2
+    );
+
+    // Pill status badge below miniature blueprint showing target ratio & completion %
+    drawPillBadge(
+      BP_CENTER.x,
+      BP_BOX.y + BP_BOX.h + 24,
+      `TGT ${stage.targetRatio.toFixed(1)}×  •  ${pct}% DONE`,
+      ratioMatched ? "rgba(62, 242, 168, 0.65)" : "rgba(255, 207, 92, 0.65)",
+      ratioMatched ? "#3ef2a8" : "#ffcf5c",
+      9.2
+    );
   }
 
   function drawBlueprintAndProgress(stage, ratioMatched, def) {
     const t = state.ambientTime;
     const targetR = stage.targetRatio;
 
-    // 1. Guide lines on MINIATURE blueprint table
+    // 1. Guide lines on MINIATURE cyan lighthouse blueprint reference
     for (const seg of stage.segments) {
-      ctx.strokeStyle = "rgba(56, 232, 255, 0.34)";
-      ctx.lineWidth = 3;
+      // Soft glowing cyan blueprint under-stroke for unmistakable readability
+      ctx.strokeStyle = "rgba(56, 232, 255, 0.2)";
+      ctx.lineWidth = 5.5;
       ctx.lineCap = "round";
-      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(seg.p1.x, seg.p1.y);
+      ctx.lineTo(seg.p2.x, seg.p2.y);
+      ctx.stroke();
+
+      // Crisp cyan schematic reference line connecting blueprint vertices
+      ctx.strokeStyle = "rgba(124, 240, 255, 0.72)";
+      ctx.lineWidth = 1.9;
+      ctx.setLineDash([4, 3.5]);
       ctx.beginPath();
       ctx.moveTo(seg.p1.x, seg.p1.y);
       ctx.lineTo(seg.p2.x, seg.p2.y);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Traced luminous portion on blueprint
-      ctx.strokeStyle = "#38e8ff";
+      // Traced bright glowing cyan line over completed portion
+      ctx.strokeStyle = "#4ff0ff";
       ctx.shadowColor = "#38e8ff";
-      ctx.shadowBlur = 8;
-      ctx.lineWidth = 3.5;
+      ctx.shadowBlur = 10;
+      ctx.lineWidth = 3.2;
       drawTracedSamples(seg.samples, 1.0, false);
       ctx.shadowBlur = 0;
     }
@@ -2620,14 +2779,54 @@
       ctx.restore();
     }
 
-    // 4. Energy Waypoint Nodes on both table and wall
+    // 4. Connected Reference Points & Energy Waypoint Nodes on both table and wall
+    // Find nearest untraced blueprint reference point to give a subtle next-point pulse
+    let nearestWp = null;
+    let nearestDist = Infinity;
     for (const wp of stage.waypoints) {
-      const pulse = 1 + 0.2 * Math.sin(t * 5 + wp.x);
-      // Blueprint table node
-      ctx.fillStyle = wp.reached ? "#41f2a6" : "#ffcf5c";
-      ctx.beginPath();
-      ctx.arc(wp.x, wp.y, wp.reached ? 3.5 : 4.2 * pulse, 0, Math.PI * 2);
-      ctx.fill();
+      if (!wp.reached) {
+        const d = Math.hypot(wp.x - state.player.x, wp.y - state.player.y);
+        if (d < nearestDist) {
+          nearestDist = d;
+          nearestWp = wp;
+        }
+      }
+    }
+
+    for (const wp of stage.waypoints) {
+      const pulse = 1 + 0.18 * Math.sin(t * 5 + wp.x);
+      const isNearest = wp === nearestWp && state.mode === "playing";
+
+      // Miniature cyan blueprint reference point (ring + glowing center dot)
+      if (wp.reached) {
+        ctx.fillStyle = "#3ef2a8";
+        ctx.shadowColor = "#3ef2a8";
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.arc(wp.x, wp.y, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      } else {
+        if (isNearest) {
+          ctx.strokeStyle = "rgba(255, 224, 130, 0.75)";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(wp.x, wp.y, 7.2 * pulse, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = "#041a30";
+        ctx.strokeStyle = isNearest ? "#ffe28a" : "#38e8ff";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(wp.x, wp.y, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = isNearest ? "#ffea9f" : "#c7fbff";
+        ctx.beginPath();
+        ctx.arc(wp.x, wp.y, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       // Wall node
       const wPt = projectPoint(wp.x, wp.y, targetR);
@@ -3266,6 +3465,46 @@
     ctx.fill();
   }
 
+  function pushScaledTrailPoint(ptA, ptB) {
+    const lastA = state.trailA[state.trailA.length - 1];
+    if (!lastA || Math.hypot(ptA.x - lastA.x, ptA.y - lastA.y) >= 2.2) {
+      state.trailA.push({ x: ptA.x, y: ptA.y, life: 1.0 });
+      state.trailB.push({ x: ptB.x, y: ptB.y, life: 1.0 });
+      if (state.trailA.length > 26) state.trailA.shift();
+      if (state.trailB.length > 26) state.trailB.shift();
+    }
+  }
+
+  function drawScaledMotionTrails(ratioMatched) {
+    const drawRibbon = (pts, rgb, baseWidth) => {
+      if (pts.length < 2) return;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (let i = 1; i < pts.length; i++) {
+        const p0 = pts[i - 1];
+        const p1 = pts[i];
+        const frac = i / pts.length;
+        const alpha = Math.max(0, Math.min(1, p1.life * frac * 0.72));
+        ctx.strokeStyle = `rgba(${rgb}, ${alpha})`;
+        ctx.lineWidth = Math.max(1.2, baseWidth * frac);
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    // Miniature Node A cyan trail + simultaneously enlarged Prism B golden/cyan trail
+    drawRibbon(state.trailA, ratioMatched ? "56, 232, 255" : "255, 196, 92", 4.0);
+    drawRibbon(
+      state.trailB,
+      state.player.onPath ? "255, 214, 98" : ratioMatched ? "62, 242, 168" : "255, 110, 128",
+      7.2
+    );
+  }
+
   function drawNodes(j, ratioMatched) {
     const t = state.ambientTime;
     const onPath = state.player.onPath;
@@ -3587,6 +3826,40 @@
       );
       ctx.restore();
     }
+
+    // Live pantograph scaling telemetry strip showing A, B, and active ratio s
+    const dxA = state.player.x - ANCHOR.x;
+    const dyA = state.player.y - ANCHOR.y;
+    const bPt = calculateEnlargedPoint(state.player.x, state.player.y, state.visualRatio);
+    ctx.save();
+    ctx.fillStyle = "rgba(3, 14, 28, 0.86)";
+    roundRect(ctx, 118, 600, 290, 58, 10);
+    ctx.fill();
+    ctx.strokeStyle = ratioMatched ? "rgba(62, 242, 168, 0.48)" : "rgba(56, 232, 255, 0.36)";
+    ctx.lineWidth = 1.2;
+    roundRect(ctx, 118, 600, 290, 58, 10);
+    ctx.stroke();
+
+    ctx.font = "800 10px ui-monospace, monospace";
+    ctx.fillStyle = "#9df7ff";
+    ctx.fillText(
+      `A  Δ(${dxA.toFixed(0).padStart(3, " ")}, ${dyA.toFixed(0).padStart(3, " ")})`,
+      132,
+      621
+    );
+    ctx.fillStyle = ratioMatched ? "#3ef2a8" : "#ffcf5c";
+    ctx.fillText(`× s=${state.ratio.toFixed(1)}`, 254, 621);
+
+    ctx.fillStyle = "#ffdf85";
+    ctx.fillText(
+      `B  (${Math.round(bPt.x)}, ${Math.round(bPt.y)})`,
+      132,
+      642
+    );
+    ctx.font = "600 9.5px ui-monospace, monospace";
+    ctx.fillStyle = "#7fb4d6";
+    ctx.fillText("B = O + s·(A − O)", 260, 642);
+    ctx.restore();
   }
 
   function drawDangerVignette(def) {
@@ -3785,6 +4058,16 @@
       canvas.focus();
     });
   });
+
+  if (dom.ratioSlider) {
+    dom.ratioSlider.addEventListener("input", (e) => {
+      setScaleRatio(parseFloat(e.currentTarget.value), true);
+    });
+    dom.ratioSlider.addEventListener("change", (e) => {
+      e.currentTarget.blur();
+      canvas.focus();
+    });
+  }
 
   dom.btnPause.addEventListener("click", (e) => {
     e.currentTarget.blur();
