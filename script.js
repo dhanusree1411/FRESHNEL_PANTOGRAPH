@@ -2750,245 +2750,646 @@
             }
 
   function drawBeaconBeamToPrism(prismB, ratioMatched) {
-              const lx = 1138;
-              const lanternY = 178;
-              ctx.save();
-              const beamGrad = ctx.createLinearGradient(lx, lanternY, prismB.x, prismB.y);
-              beamGrad.addColorStop(0, "rgba(255, 240, 175, 0.48)");
-              beamGrad.addColorStop(0.55, ratioMatched ? "rgba(255, 212, 102, 0.2)" : "rgba(255, 130, 95, 0.16)");
-              beamGrad.addColorStop(1, ratioMatched ? "rgba(56, 232, 255, 0.34)" : "rgba(255, 95, 120, 0.25)");
-              ctx.fillStyle = beamGrad;
+    const lx = 1138;
+    const lanternY = 178;
+    const t = state.ambientTime;
+    const onPath = state.player.onPath;
 
-              const dx = prismB.x - lx;
-              const dy = prismB.y - lanternY;
-              const len = Math.hypot(dx, dy) || 1;
-              const nx = -dy / len;
-              const ny = dx / len;
+    const dx = prismB.x - lx;
+    const dy = prismB.y - lanternY;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
 
-              ctx.beginPath();
-              ctx.moveTo(lx + nx * 11, lanternY + ny * 11);
-              ctx.lineTo(prismB.x + nx * 24, prismB.y + ny * 24);
-              ctx.lineTo(prismB.x - nx * 24, prismB.y - ny * 24);
-              ctx.lineTo(lx - nx * 11, lanternY - ny * 11);
-              ctx.closePath();
-              ctx.fill();
-              ctx.restore();
-            }
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+
+    // 1. Wide outer atmospheric collector beam from lantern to Prism B
+    const outerGrad = ctx.createLinearGradient(lx, lanternY, prismB.x, prismB.y);
+    outerGrad.addColorStop(0, "rgba(255, 232, 150, 0.34)");
+    outerGrad.addColorStop(
+      0.55,
+      onPath
+        ? "rgba(255, 214, 102, 0.24)"
+        : ratioMatched
+          ? "rgba(56, 232, 255, 0.16)"
+          : "rgba(255, 110, 128, 0.16)"
+    );
+    outerGrad.addColorStop(
+      1,
+      onPath
+        ? "rgba(255, 224, 124, 0.44)"
+        : ratioMatched
+          ? "rgba(56, 232, 255, 0.34)"
+          : "rgba(255, 92, 118, 0.26)"
+    );
+    ctx.fillStyle = outerGrad;
+    ctx.beginPath();
+    ctx.moveTo(lx + nx * 13, lanternY + ny * 13);
+    ctx.lineTo(prismB.x + nx * 24, prismB.y + ny * 24);
+    ctx.lineTo(prismB.x - nx * 24, prismB.y - ny * 24);
+    ctx.lineTo(lx - nx * 13, lanternY - ny * 13);
+    ctx.closePath();
+    ctx.fill();
+
+    // 2. Focused optical core shaft connecting lantern directly into the prism crystal
+    const coreGrad = ctx.createLinearGradient(lx, lanternY, prismB.x, prismB.y);
+    coreGrad.addColorStop(0, "rgba(255, 252, 224, 0.72)");
+    coreGrad.addColorStop(0.5, onPath ? "rgba(255, 232, 138, 0.48)" : ratioMatched ? "rgba(128, 240, 255, 0.42)" : "rgba(255, 148, 165, 0.36)");
+    coreGrad.addColorStop(1, "rgba(255, 255, 255, 0.78)");
+    ctx.strokeStyle = coreGrad;
+    ctx.lineWidth = onPath ? 3.4 : 2.2;
+    ctx.beginPath();
+    ctx.moveTo(lx, lanternY);
+    ctx.lineTo(prismB.x, prismB.y);
+    ctx.stroke();
+
+    // 3. Traveling luminous photon pulses streaming from the lighthouse to Prism B
+    const pulseCount = onPath ? 5 : 3;
+    for (let i = 0; i < pulseCount; i++) {
+      const u = ((t * (onPath ? 0.95 : 0.6) + i / pulseCount) % 1);
+      const px = lx + dx * u;
+      const py = lanternY + dy * u;
+      const pr = (onPath ? 4.2 : 3.0) * (0.7 + 0.3 * Math.sin(u * Math.PI));
+      const pGrad = ctx.createRadialGradient(px, py, 0, px, py, pr * 3);
+      pGrad.addColorStop(0, onPath ? "rgba(255, 250, 212, 0.85)" : ratioMatched ? "rgba(145, 245, 255, 0.7)" : "rgba(255, 135, 152, 0.65)");
+      pGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = pGrad;
+      ctx.beginPath();
+      ctx.arc(px, py, pr * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 4. Prism receptor flare ring on entry side of Prism B
+    const entryX = prismB.x - (dx / len) * 18;
+    const entryY = prismB.y - (dy / len) * 18;
+    ctx.strokeStyle = ratioMatched ? "rgba(145, 245, 255, 0.55)" : "rgba(255, 135, 152, 0.45)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(entryX + nx * 10, entryY + ny * 10);
+    ctx.lineTo(entryX - nx * 10, entryY - ny * 10);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawPillBadge(x, y, text, borderColor, textColor, fontSize = 9.5) {
+    ctx.save();
+    ctx.font = `800 ${fontSize}px ui-monospace, "Cascadia Code", Consolas, monospace`;
+    const w = Math.ceil(ctx.measureText(text).width) + 12;
+    const h = fontSize + 7;
+    const rx = Math.max(6, Math.min(CANVAS_W - w - 6, x - w / 2));
+    const ry = Math.max(6, Math.min(CANVAS_H - h - 6, y - h / 2));
+
+    ctx.fillStyle = "rgba(4, 14, 28, 0.9)";
+    roundRect(ctx, rx, ry, w, h, 5);
+    ctx.fill();
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 1.1;
+    roundRect(ctx, rx, ry, w, h, 5);
+    ctx.stroke();
+
+    ctx.fillStyle = textColor;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, rx + w / 2, ry + h / 2 + 0.5);
+    ctx.restore();
+  }
 
   function drawPantographMechanism(j, ratioMatched) {
-              // Ground-projected collinear scaling ray from Anchor O -> A -> B
-              ctx.save();
-              ctx.strokeStyle = ratioMatched
-                ? "rgba(56, 232, 255, 0.25)"
-                : "rgba(255, 207, 92, 0.22)";
-              ctx.lineWidth = 1.5;
-              ctx.setLineDash([6, 6]);
-              ctx.beginPath();
-              ctx.moveTo(j.O.x, j.O.y);
-              ctx.lineTo(j.B.x, j.B.y);
-              ctx.stroke();
-              ctx.setLineDash([]);
-              ctx.restore();
+    const t = state.ambientTime;
+    const ocAng = Math.atan2(j.C.y - j.O.y, j.C.x - j.O.x);
+    const cbAng = Math.atan2(j.B.y - j.C.y, j.B.x - j.C.x);
 
-              // Mechanical arm drop shadows
-              const drawShadowBar = (p1, p2, w) => {
-                ctx.strokeStyle = "rgba(0, 0, 0, 0.38)";
-                ctx.lineWidth = w;
-                ctx.lineCap = "round";
-                ctx.beginPath();
-                ctx.moveTo(p1.x + 4, p1.y + 8);
-                ctx.lineTo(p2.x + 4, p2.y + 8);
-                ctx.stroke();
-              };
-              drawShadowBar(j.O, j.C, 12);
-              drawShadowBar(j.C, j.B, 12);
-              drawShadowBar(j.D, j.A, 9);
-              drawShadowBar(j.E, j.A, 9);
+    // 1. Subtle parallelogram linkage interior tint (C - D - A - E) for instant geometric clarity
+    ctx.save();
+    ctx.fillStyle = ratioMatched
+      ? "rgba(56, 232, 255, 0.055)"
+      : "rgba(255, 207, 92, 0.048)";
+    ctx.beginPath();
+    ctx.moveTo(j.C.x, j.C.y);
+    ctx.lineTo(j.D.x, j.D.y);
+    ctx.lineTo(j.A.x, j.A.y);
+    ctx.lineTo(j.E.x, j.E.y);
+    ctx.closePath();
+    ctx.fill();
 
-              // Inner parallelogram struts (polished steel + brass edge)
-              drawMechanicalBar(j.D, j.A, 7, "#6c8ea8", "#b9d7ee");
-              drawMechanicalBar(j.E, j.A, 7, "#6c8ea8", "#b9d7ee");
+    // Fine glowing inner outline emphasizing the parallelogram symmetry
+    ctx.strokeStyle = ratioMatched
+      ? "rgba(56, 232, 255, 0.2)"
+      : "rgba(255, 207, 92, 0.18)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
 
-              // Primary long pantograph brass arms (O -> C -> B)
-              drawMechanicalBar(j.O, j.C, 11, "#9b6d24", "#f5cd79");
-              drawMechanicalBar(j.C, j.B, 11, "#9b6d24", "#f5cd79");
+    // 2. Ground-projected collinear scaling ray from Anchor O -> Node A -> Prism B
+    ctx.save();
+    ctx.strokeStyle = ratioMatched
+      ? "rgba(56, 232, 255, 0.34)"
+      : "rgba(255, 207, 92, 0.28)";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([7, 6]);
+    ctx.beginPath();
+    ctx.moveTo(j.O.x, j.O.y);
+    ctx.lineTo(j.B.x, j.B.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
 
-              // Fixed anchor pivot O
-              drawJointHub(j.O.x, j.O.y, 15, "#d4a44d", "#fff2c2");
-              ctx.fillStyle = "rgba(5, 16, 30, 0.88)";
-              roundRect(ctx, j.O.x - 32, j.O.y - 38, 64, 17, 4);
-              ctx.fill();
-              ctx.strokeStyle = "rgba(245, 205, 121, 0.55)";
-              ctx.lineWidth = 1;
-              roundRect(ctx, j.O.x - 32, j.O.y - 38, 64, 17, 4);
-              ctx.stroke();
-              ctx.font = "800 9.5px ui-monospace, monospace";
-              ctx.fillStyle = "#f5cd79";
-              ctx.textAlign = "center";
-              ctx.fillText("ANCHOR O", j.O.x, j.O.y - 26);
+    // Crisp traveling alignment chevrons along the ray O -> A -> B
+    const rayDx = j.B.x - j.O.x;
+    const rayDy = j.B.y - j.O.y;
+    const rayAng = Math.atan2(rayDy, rayDx);
+    [0.36, 0.68].forEach((frac, idx) => {
+      const u = (frac + (t * 0.14)) % 0.92;
+      if (u < 0.08) return;
+      const cx = j.O.x + rayDx * u;
+      const cy = j.O.y + rayDy * u;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rayAng);
+      ctx.strokeStyle = ratioMatched
+        ? `rgba(110, 240, 255, ${0.42 - idx * 0.08})`
+        : `rgba(255, 212, 118, ${0.38 - idx * 0.08})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-4, -4);
+      ctx.lineTo(2, 0);
+      ctx.lineTo(-4, 4);
+      ctx.stroke();
+      ctx.restore();
+    });
+    ctx.restore();
 
-              // Upper elbow pivot C
-              drawJointHub(j.C.x, j.C.y, 11, "#b88a36", "#ffe399");
+    // 3. Layered mechanical arm drop shadows
+    const drawShadowBar = (p1, p2, w) => {
+      ctx.save();
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.44)";
+      ctx.lineWidth = w;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(p1.x + 5, p1.y + 9);
+      ctx.lineTo(p2.x + 5, p2.y + 9);
+      ctx.stroke();
+      ctx.restore();
+    };
+    drawShadowBar(j.O, j.C, 16);
+    drawShadowBar(j.C, j.B, 16);
+    drawShadowBar(j.D, j.A, 11);
+    drawShadowBar(j.E, j.A, 11);
 
-              // Sliding ratio collars D and E
-              drawJointHub(j.D.x, j.D.y, 8, "#3891a6", "#9df7ff");
-              drawJointHub(j.E.x, j.E.y, 8, "#3891a6", "#9df7ff");
+    // 4. Inner parallelogram struts (machined steel + cyan highlight edge)
+    drawMechanicalBar(j.D, j.A, 9, "#4f728f", "#c9ebff", "steel");
+    drawMechanicalBar(j.E, j.A, 9, "#4f728f", "#c9ebff", "steel");
 
-              // Current scale badge attached near collar D (clamped inside viewport)
-              const badgeY = Math.max(12, j.D.y - 26);
-              ctx.fillStyle = "rgba(5, 16, 30, 0.85)";
-              roundRect(ctx, j.D.x - 24, badgeY, 48, 17, 4);
-              ctx.fill();
-              ctx.strokeStyle = ratioMatched ? "#41f2a6" : "#ffcf5c";
-              ctx.lineWidth = 1;
-              roundRect(ctx, j.D.x - 24, badgeY, 48, 17, 4);
-              ctx.stroke();
-              ctx.font = "800 10px ui-monospace, monospace";
-              ctx.fillStyle = ratioMatched ? "#41f2a6" : "#ffcf5c";
-              ctx.fillText(`${state.visualRatio.toFixed(1)}×`, j.D.x, badgeY + 12);
-              ctx.textAlign = "left";
-            }
+    // 5. Primary long outer pantograph brass truss arms (O -> C -> B)
+    drawMechanicalBar(j.O, j.C, 14, "#9d6e22", "#ffe296", "brass");
+    drawMechanicalBar(j.C, j.B, 14, "#9d6e22", "#ffe296", "brass");
 
-  function drawMechanicalBar(p1, p2, width, baseColor, hiColor) {
-              ctx.save();
-              ctx.lineCap = "round";
-              // Outer dark bronze edge
-              ctx.strokeStyle = "#1a1306";
-              ctx.lineWidth = width + 3;
-              ctx.beginPath();
-              ctx.moveTo(p1.x, p1.y);
-              ctx.lineTo(p2.x, p2.y);
-              ctx.stroke();
+    // 6. Scale calibration notch detents (2.0×, 2.5×, 3.0×) etched along arms O->C and C->B
+    SCALE_RATIOS.forEach((r) => {
+      const inv = 1 / r;
+      const isSelected = Math.abs(state.ratio - r) < 0.01;
+      const isTarget = Math.abs(getTargetRatio() - r) < 0.01;
+      const dotColor = isSelected ? "#3ef2a8" : isTarget ? "#38e8ff" : "rgba(255, 224, 148, 0.55)";
 
-              // Base body
-              ctx.strokeStyle = baseColor;
-              ctx.lineWidth = width;
-              ctx.beginPath();
-              ctx.moveTo(p1.x, p1.y);
-              ctx.lineTo(p2.x, p2.y);
-              ctx.stroke();
+      const dPt = { x: j.O.x + inv * (j.C.x - j.O.x), y: j.O.y + inv * (j.C.y - j.O.y) };
+      const ePt = { x: j.C.x + inv * (j.B.x - j.C.x), y: j.C.y + inv * (j.B.y - j.C.y) };
+      [dPt, ePt].forEach((pt, idx) => {
+        const ang = idx === 0 ? ocAng : cbAng;
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(ang);
+        ctx.strokeStyle = dotColor;
+        ctx.lineWidth = isSelected || isTarget ? 2.2 : 1.3;
+        ctx.beginPath();
+        ctx.moveTo(0, -8.5);
+        ctx.lineTo(0, 8.5);
+        ctx.stroke();
+        ctx.restore();
+      });
+    });
 
-              // Specular highlight strip
-              ctx.strokeStyle = hiColor;
-              ctx.lineWidth = Math.max(1.5, width * 0.28);
-              ctx.globalAlpha = 0.72;
-              ctx.beginPath();
-              ctx.moveTo(p1.x, p1.y);
-              ctx.lineTo(p2.x, p2.y);
-              ctx.stroke();
-              ctx.restore();
-            }
+    // 7. Fixed Anchor Pivot O (bolted octagonal pedestal mount + brass gear bearing)
+    drawAnchorMount(j.O.x, j.O.y);
+    drawJointHub(j.O.x, j.O.y, 16, "#e3b256", "#fff4c9", true);
+    drawPillBadge(j.O.x + 2, j.O.y - 34, "ANCHOR O", "rgba(255, 207, 92, 0.65)", "#ffdf85");
 
-  function drawJointHub(x, y, r, rim, core) {
-              ctx.fillStyle = "#16202e";
-              ctx.beginPath();
-              ctx.arc(x, y, r + 2, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.fillStyle = rim;
-              ctx.beginPath();
-              ctx.arc(x, y, r, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.fillStyle = core;
-              ctx.beginPath();
-              ctx.arc(x, y, r * 0.44, 0, Math.PI * 2);
-              ctx.fill();
-            }
+    // 8. Upper Articulated Elbow Pivot C (heavy dual-flange brass gear hinge)
+    drawJointHub(j.C.x, j.C.y, 13, "#d4a145", "#ffe9a8", true);
+    drawPillBadge(j.C.x, Math.max(20, j.C.y - 26), "PIVOT C", "rgba(255, 207, 92, 0.55)", "#ffe399", 9);
+
+    // 9. Machined Sliding Ratio Collars D & E oriented cleanly along their parent arms
+    drawSlidingCollar(j.D.x, j.D.y, ocAng, ratioMatched, "D");
+    drawSlidingCollar(j.E.x, j.E.y, cbAng, ratioMatched, "E");
+
+    // 10. Live Scale Ratio indicator badge cleanly docked beside collar D
+    const badgeColor = ratioMatched ? "#3ef2a8" : "#ffcf5c";
+    const badgeText = ratioMatched
+      ? `SCALE ${state.visualRatio.toFixed(1)}× ✓`
+      : `SCALE ${state.visualRatio.toFixed(1)}×`;
+    drawPillBadge(j.D.x, Math.max(20, j.D.y - 28), badgeText, badgeColor, badgeColor, 9.5);
+  }
+
+  function drawAnchorMount(x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    // Heavy bolted octagonal mounting flange
+    ctx.fillStyle = "#102135";
+    ctx.strokeStyle = "#b88a36";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const r = 24;
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Four anchor corner mounting bolts
+    [0, 1, 2, 3].forEach((i) => {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      drawRivet(Math.cos(a) * 18.5, Math.sin(a) * 18.5, 2.5);
+    });
+    ctx.restore();
+  }
+
+  function drawSlidingCollar(x, y, armAngle, ratioMatched, label) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(armAngle);
+
+    // Outer drop shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+    roundRect(ctx, -14, -10, 30, 24, 5);
+    ctx.fill();
+
+    // Machined clamp sleeve straddling the brass arm
+    const sleeveGrad = ctx.createLinearGradient(0, -11, 0, 11);
+    sleeveGrad.addColorStop(0, "#1c4a6b");
+    sleeveGrad.addColorStop(0.5, "#0d2942");
+    sleeveGrad.addColorStop(1, "#081929");
+    ctx.fillStyle = sleeveGrad;
+    roundRect(ctx, -15, -11, 30, 22, 4);
+    ctx.fill();
+    ctx.strokeStyle = ratioMatched ? "#38e8ff" : "#ffcf5c";
+    ctx.lineWidth = 1.6;
+    roundRect(ctx, -15, -11, 30, 22, 4);
+    ctx.stroke();
+
+    // Clamping side flanges + brass thumbscrew caps
+    ctx.fillStyle = "#d9a94c";
+    ctx.fillRect(-10, -14, 20, 3);
+    ctx.fillRect(-10, 11, 20, 3);
+
+    // Glowing cyan vernier center window + pin hub
+    ctx.fillStyle = ratioMatched ? "#3ef2a8" : "#38e8ff";
+    ctx.shadowColor = ratioMatched ? "#3ef2a8" : "#38e8ff";
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 4.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(0, 0, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Keep sleeve label upright
+    ctx.rotate(-armAngle);
+    ctx.font = "800 8px ui-monospace, monospace";
+    ctx.fillStyle = "#bfefff";
+    ctx.textAlign = "center";
+    ctx.fillText(label, 0, 21);
+    ctx.restore();
+  }
+
+  function drawMechanicalBar(p1, p2, width, baseColor, hiColor, style = "brass") {
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 1) return;
+    const ang = Math.atan2(dy, dx);
+
+    ctx.save();
+    ctx.translate(p1.x, p1.y);
+    ctx.rotate(ang);
+
+    // 1. Dark outer machined flange outline
+    ctx.fillStyle = style === "brass" ? "#1d1407" : "#0b1a29";
+    roundRect(ctx, -width * 0.5, -width * 0.5 - 1.5, len + width, width + 3, width * 0.55);
+    ctx.fill();
+
+    // 2. Cylindrical metallic gradient arm body
+    const bodyGrad = ctx.createLinearGradient(0, -width * 0.5, 0, width * 0.5);
+    if (style === "brass") {
+      bodyGrad.addColorStop(0, hiColor);
+      bodyGrad.addColorStop(0.28, "#d4a145");
+      bodyGrad.addColorStop(0.7, baseColor);
+      bodyGrad.addColorStop(1, "#5c3d11");
+    } else {
+      bodyGrad.addColorStop(0, hiColor);
+      bodyGrad.addColorStop(0.32, "#7ca5c4");
+      bodyGrad.addColorStop(0.72, baseColor);
+      bodyGrad.addColorStop(1, "#274159");
+    }
+    ctx.fillStyle = bodyGrad;
+    roundRect(ctx, -width * 0.42, -width * 0.46, len + width * 0.84, width * 0.92, width * 0.45);
+    ctx.fill();
+
+    // 3. Recessed machined truss slot channel down the middle of the arm
+    const slotPad = Math.min(26, len * 0.16);
+    if (len > slotPad * 2 + 12) {
+      const slotH = Math.max(2.6, width * 0.34);
+      ctx.fillStyle = style === "brass" ? "rgba(38, 24, 6, 0.72)" : "rgba(7, 22, 38, 0.75)";
+      roundRect(ctx, slotPad, -slotH / 2, len - slotPad * 2, slotH, slotH / 2);
+      ctx.fill();
+
+      // Subtle glowing inner optical track line inside the slot
+      ctx.strokeStyle = style === "brass" ? "rgba(255, 224, 138, 0.35)" : "rgba(56, 232, 255, 0.45)";
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(slotPad + 4, 0);
+      ctx.lineTo(len - slotPad - 4, 0);
+      ctx.stroke();
+
+      // Machined truss rivets evenly spaced along arm flanges
+      const step = style === "brass" ? 56 : 44;
+      for (let rx = slotPad; rx <= len - slotPad; rx += step) {
+        ctx.fillStyle = style === "brass" ? "#ffeaab" : "#d4f3ff";
+        ctx.beginPath();
+        ctx.arc(rx, -width * 0.3, 1.0, 0, Math.PI * 2);
+        ctx.arc(rx, width * 0.3, 1.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 4. Crisp specular top-edge highlight reflection
+    ctx.strokeStyle = hiColor;
+    ctx.lineWidth = Math.max(1.1, width * 0.14);
+    ctx.globalAlpha = 0.72;
+    ctx.beginPath();
+    ctx.moveTo(4, -width * 0.33);
+    ctx.lineTo(len - 4, -width * 0.33);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function drawJointHub(x, y, r, rim, core, withGear = false) {
+    ctx.save();
+    ctx.translate(x, y);
+
+    // Subtle dark drop shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+    ctx.beginPath();
+    ctx.arc(2, 4, r + 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Optional outer machined gear teeth ring for major structural pivots
+    if (withGear) {
+      ctx.fillStyle = "#261b0b";
+      ctx.strokeStyle = rim;
+      ctx.lineWidth = 1.4;
+      const teeth = 12;
+      ctx.beginPath();
+      for (let i = 0; i < teeth * 2; i++) {
+        const a = (i / (teeth * 2)) * Math.PI * 2;
+        const rad = i % 2 === 0 ? r + 3.2 : r + 0.6;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Outer dark gunmetal housing ring
+    ctx.fillStyle = "#101b29";
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Brushed metallic bevel rim
+    const rimGrad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.15, 0, 0, r);
+    rimGrad.addColorStop(0, core);
+    rimGrad.addColorStop(0.55, rim);
+    rimGrad.addColorStop(1, "#4a3310");
+    ctx.fillStyle = rimGrad;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Recessed inner bearing race ring
+    ctx.strokeStyle = "rgba(10, 18, 28, 0.68)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.66, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Luminous pivot center pin
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.38, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp micro specular glint on hub pin
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(-r * 0.12, -r * 0.12, Math.max(1.2, r * 0.13), 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
 
   function drawRivet(x, y, r) {
-              ctx.fillStyle = "#3f2e12";
-              ctx.beginPath();
-              ctx.arc(x, y, r + 0.8, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.fillStyle = "#f2c970";
-              ctx.beginPath();
-              ctx.arc(x, y, r * 0.75, 0, Math.PI * 2);
-              ctx.fill();
-            }
+    ctx.fillStyle = "#3f2e12";
+    ctx.beginPath();
+    ctx.arc(x, y, r + 0.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#f2c970";
+    ctx.beginPath();
+    ctx.arc(x, y, r * 0.75, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   function drawNodes(j, ratioMatched) {
-              const t = state.ambientTime;
-              const onPath = state.player.onPath;
+    const t = state.ambientTime;
+    const onPath = state.player.onPath;
 
-              // --- NODE A: Player Tracing Stylus ---
-              const aGlowColor = onPath ? "rgba(56, 232, 255, 0.9)" : ratioMatched ? "rgba(255, 207, 92, 0.75)" : "rgba(255, 85, 110, 0.8)";
-              const aGlow = ctx.createRadialGradient(j.A.x, j.A.y, 2, j.A.x, j.A.y, 28);
-              aGlow.addColorStop(0, aGlowColor);
-              aGlow.addColorStop(1, "rgba(0,0,0,0)");
-              ctx.fillStyle = aGlow;
-              ctx.beginPath();
-              ctx.arc(j.A.x, j.A.y, 28, 0, Math.PI * 2);
-              ctx.fill();
+    // --- NODE A: Precision Tracing Stylus ---
+    const aAccent = onPath ? "#3ef2a8" : ratioMatched ? "#38e8ff" : "#ff637e";
+    const aGlowColor = onPath
+      ? "rgba(62, 242, 168, 0.88)"
+      : ratioMatched
+        ? "rgba(56, 232, 255, 0.82)"
+        : "rgba(255, 85, 110, 0.82)";
 
-              // Precision crosshair ring around A
-              ctx.strokeStyle = onPath ? "#41f2a6" : ratioMatched ? "#38e8ff" : "#ff6b81";
-              ctx.lineWidth = 1.8;
-              ctx.beginPath();
-              ctx.arc(j.A.x, j.A.y, 11 + Math.sin(t * 8) * 1.4, 0, Math.PI * 2);
-              ctx.stroke();
+    const aGlow = ctx.createRadialGradient(j.A.x, j.A.y, 2, j.A.x, j.A.y, 32);
+    aGlow.addColorStop(0, aGlowColor);
+    aGlow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = aGlow;
+    ctx.beginPath();
+    ctx.arc(j.A.x, j.A.y, 32, 0, Math.PI * 2);
+    ctx.fill();
 
-              ctx.fillStyle = "#ffffff";
-              ctx.beginPath();
-              ctx.arc(j.A.x, j.A.y, 4.5, 0, Math.PI * 2);
-              ctx.fill();
+    // Brass stylus gimbal ring + pulsing crosshair reticle
+    ctx.save();
+    ctx.translate(j.A.x, j.A.y);
+    ctx.strokeStyle = aAccent;
+    ctx.lineWidth = 2;
+    const rA = 12 + Math.sin(t * 7) * 1.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, rA, 0, Math.PI * 2);
+    ctx.stroke();
 
-              // --- NODE B: Glowing Optical Prism Emitter ---
-              const bCoreColor = onPath ? "#fff4bd" : ratioMatched ? "#9cf6ff" : "#ff94a5";
-              const bHaloColor = onPath
-                ? "rgba(255, 207, 92, 0.75)"
-                : ratioMatched
-                  ? "rgba(56, 232, 255, 0.55)"
-                  : "rgba(255, 79, 109, 0.55)";
+    // Four cardinal precision crosshair ticks
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + t * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (rA - 3.5), Math.sin(a) * (rA - 3.5));
+      ctx.lineTo(Math.cos(a) * (rA + 4.5), Math.sin(a) * (rA + 4.5));
+      ctx.stroke();
+    }
 
-              const bGlow = ctx.createRadialGradient(j.B.x, j.B.y, 3, j.B.x, j.B.y, onPath ? 46 : 36);
-              bGlow.addColorStop(0, bCoreColor);
-              bGlow.addColorStop(0.35, bHaloColor);
-              bGlow.addColorStop(1, "rgba(0,0,0,0)");
-              ctx.fillStyle = bGlow;
-              ctx.beginPath();
-              ctx.arc(j.B.x, j.B.y, onPath ? 46 : 36, 0, Math.PI * 2);
-              ctx.fill();
+    // Inner brass collet collar holding the stylus tip
+    ctx.fillStyle = "#162435";
+    ctx.strokeStyle = "#f2c970";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
 
-              // Rotating glass triangular prism around Node B
-              ctx.save();
-              ctx.translate(j.B.x, j.B.y);
-              ctx.rotate(t * (onPath ? 2.6 : 1.1));
-              ctx.fillStyle = "rgba(180, 245, 255, 0.28)";
-              ctx.strokeStyle = onPath ? "#ffe082" : "#38e8ff";
-              ctx.lineWidth = 2.4;
-              ctx.beginPath();
-              for (let i = 0; i < 3; i++) {
-                const a = (i / 3) * Math.PI * 2 - Math.PI / 2;
-                const r = 16;
-                if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-                else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-              }
-              ctx.closePath();
-              ctx.fill();
-              ctx.stroke();
-              ctx.restore();
+    // Luminous pinpoint tracing stylus core
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
-              // Energy ring gauge directly around Prism B
-              const enFrac = state.energy / 100;
-              ctx.strokeStyle = enFrac < 0.3 ? "#ff4f6d" : enFrac < 0.55 ? "#ffcf5c" : "#41f2a6";
-              ctx.lineWidth = 2.6;
-              ctx.beginPath();
-              ctx.arc(j.B.x, j.B.y, 23, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * enFrac);
-              ctx.stroke();
+    // --- NODE B: Gimbaled Optical Prism Emitter ---
+    const bAccent = onPath ? "#ffdf7a" : ratioMatched ? "#38e8ff" : "#ff637e";
+    const bCoreColor = onPath ? "#fff6c8" : ratioMatched ? "#aaf7ff" : "#ff9fb0";
+    const bHaloColor = onPath
+      ? "rgba(255, 207, 92, 0.78)"
+      : ratioMatched
+        ? "rgba(56, 232, 255, 0.58)"
+        : "rgba(255, 79, 109, 0.56)";
 
-              ctx.fillStyle = "#ffffff";
-              ctx.beginPath();
-              ctx.arc(j.B.x, j.B.y, 5.5, 0, Math.PI * 2);
-              ctx.fill();
+    const bGlow = ctx.createRadialGradient(j.B.x, j.B.y, 4, j.B.x, j.B.y, onPath ? 54 : 42);
+    bGlow.addColorStop(0, bCoreColor);
+    bGlow.addColorStop(0.32, bHaloColor);
+    bGlow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = bGlow;
+    ctx.beginPath();
+    ctx.arc(j.B.x, j.B.y, onPath ? 54 : 42, 0, Math.PI * 2);
+    ctx.fill();
 
-              // Compact node callouts
-              ctx.font = "800 9.5px ui-monospace, monospace";
-              ctx.fillStyle = "#eaf6ff";
-              ctx.textAlign = "center";
-              ctx.fillText("NODE A", j.A.x, j.A.y + 22);
-              ctx.fillStyle = "#ffdf85";
-              ctx.fillText("PRISM B", j.B.x, j.B.y + 36);
-              ctx.textAlign = "left";
-            }
+    // Subtle spectral dispersion fan emerging from Prism B while calibrated on path
+    if (onPath) {
+      ctx.save();
+      ctx.translate(j.B.x, j.B.y);
+      ctx.globalCompositeOperation = "lighter";
+      ["rgba(56,232,255,0.22)", "rgba(255,224,130,0.24)", "rgba(62,242,168,0.18)"].forEach((col, i) => {
+        ctx.rotate(0.28 + t * 0.6 + i * 2.09);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(36, 0);
+        ctx.stroke();
+      });
+      ctx.restore();
+    }
+
+    // Outer brass gimbal cradle mounting ring connected cleanly to arm C->B
+    ctx.save();
+    ctx.translate(j.B.x, j.B.y);
+    ctx.strokeStyle = "#d9a94c";
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 21.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Four machined cradle mounting brackets
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      ctx.strokeStyle = "#8a621c";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 18.5, Math.sin(a) * 18.5);
+      ctx.lineTo(Math.cos(a) * 25.5, Math.sin(a) * 25.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Rotating faceted triangular Fresnel glass prism inside cradle
+    ctx.save();
+    ctx.translate(j.B.x, j.B.y);
+    ctx.rotate(t * (onPath ? 2.4 : 0.95));
+
+    const triPts = [0, 1, 2].map((i) => {
+      const a = (i / 3) * Math.PI * 2 - Math.PI / 2;
+      return [Math.cos(a) * 16.5, Math.sin(a) * 16.5];
+    });
+
+    const pGrad = ctx.createLinearGradient(-16, -16, 16, 16);
+    pGrad.addColorStop(0, "rgba(220, 252, 255, 0.56)");
+    pGrad.addColorStop(0.5, onPath ? "rgba(255, 224, 130, 0.36)" : "rgba(56, 232, 255, 0.32)");
+    pGrad.addColorStop(1, "rgba(18, 92, 138, 0.45)");
+    ctx.fillStyle = pGrad;
+    ctx.strokeStyle = bAccent;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(triPts[0][0], triPts[0][1]);
+    ctx.lineTo(triPts[1][0], triPts[1][1]);
+    ctx.lineTo(triPts[2][0], triPts[2][1]);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Internal optical facet refraction lines from center to vertices
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.48)";
+    ctx.lineWidth = 1;
+    triPts.forEach(([px, py]) => {
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+    });
+    ctx.restore();
+
+    // Circular Prism Energy gauge directly encircling the gimbal ring
+    const enFrac = state.energy / 100;
+    ctx.strokeStyle = "rgba(6, 22, 40, 0.72)";
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(j.B.x, j.B.y, 26.5, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = enFrac < 0.3 ? "#ff4f6d" : enFrac < 0.55 ? "#ffcf5c" : "#3ef2a8";
+    ctx.lineWidth = 2.8;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(j.B.x, j.B.y, 26.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * enFrac);
+    ctx.stroke();
+
+    // Luminous focal emitter core
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(j.B.x, j.B.y, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp pill labels for crystal-clear two-node identification
+    drawPillBadge(j.A.x, j.A.y + 24, "NODE A • TRACE", aAccent, "#edf8ff", 9);
+    drawPillBadge(j.B.x, j.B.y + 42, "PRISM B • EMIT", bAccent, "#ffe89e", 9);
+  }
 
   function drawSeaFogBands() {
               const t = state.ambientTime;
