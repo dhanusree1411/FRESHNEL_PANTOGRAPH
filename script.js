@@ -212,20 +212,20 @@
     {
       id: 1,
       name: "Harbor Calibration",
-      subtitle: "Geometric Lighthouse Schematic",
-      timeLimit: 75,
-      initialRatio: 2.0, // Teaches player to calibrate to 2.5x right away!
-      captureRadius: 13.5,
-      playerSpeed: 150,
-      mouseSpeed: 190,
-      energyIdleDrain: 0.9,
-      energyOffPathDrain: 3.5,
-      energyOnPathDrain: 0.75,
-      energyTraceGain: 0.65, // Accurate on-path tracing restores energy
-      energyRatioShiftCost: 1.2, // Adjusting pantograph linkage uses energy
-      energyWaypointGain: 7,
-      fogActive: false,
-      shadowActive: false,
+      subtitle: "Introduction Stage • Lighthouse Blueprint",
+      timeLimit: 120, // Generous 2:00 intro clock to learn the scaling mechanic calmly
+      initialRatio: 2.0, // Starts offset so players immediately see & practice calibrating to 2.5x
+      captureRadius: 14.5, // Forgiving intro capture radius
+      playerSpeed: 152,
+      mouseSpeed: 192,
+      energyIdleDrain: 0.4, // Gentle drain so new players can experiment without rushing
+      energyOffPathDrain: 2.0,
+      energyOnPathDrain: 0.45,
+      energyTraceGain: 0.8, // Accurate on-path tracing steadily replenishes energy
+      energyRatioShiftCost: 0.8,
+      energyWaypointGain: 9,
+      fogActive: false, // No fog obstacles in Level 1
+      shadowActive: false, // No shadow hazards in Level 1
       stages: [
         {
           label: "Lighthouse Schematic",
@@ -3865,14 +3865,20 @@
       ctx.fillStyle = ratioMatched ? "#8df3ff" : "#ffcf5c";
       ctx.fillText(
         ratioMatched
-          ? "Trace every glowing cyan segment & corner node."
-          : `Scale mismatch! Press [E] or click ${stage.targetRatio.toFixed(1)}×`,
+          ? "STEP 2: Trace the cyan lighthouse blueprint!"
+          : `STEP 1: Match ${stage.targetRatio.toFixed(1)}× via [E] or slider`,
         134,
         558
       );
       ctx.font = "600 10.5px ui-monospace, monospace";
-      ctx.fillStyle = "#a9cbe4";
-      ctx.fillText("WASD / Mouse Move  •  Shift Precision", 134, 577);
+      ctx.fillStyle = ratioMatched ? "#a9cbe4" : "#ffe296";
+      ctx.fillText(
+        ratioMatched
+          ? "WASD / Mouse Move  •  Shift = +Energy"
+          : "Watch the arms & Prism B scale live!",
+        134,
+        577
+      );
       ctx.restore();
     } else if (def.id === 2) {
       ctx.save();
