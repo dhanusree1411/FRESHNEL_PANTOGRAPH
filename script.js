@@ -2512,11 +2512,18 @@
     }
     ctx.restore();
 
-    // Crisp cyan inner border
-    ctx.strokeStyle = ratioMatched ? "#38e8ff" : "#ffcf5c";
-    ctx.lineWidth = 1.6;
+    // Crisp cyan inner border (subtle brighter pulse when Node A hits playable boundary)
+    const atEdge = Boolean(state.player.atBoundary && state.mode === "playing");
+    ctx.save();
+    if (atEdge) {
+      ctx.shadowColor = "#ffcf5c";
+      ctx.shadowBlur = 12;
+    }
+    ctx.strokeStyle = atEdge ? "#ffe28a" : ratioMatched ? "#38e8ff" : "#ffcf5c";
+    ctx.lineWidth = atEdge ? 2.4 : 1.6;
     roundRect(ctx, BP_BOX.x, BP_BOX.y, BP_BOX.w, BP_BOX.h, 8);
     ctx.stroke();
+    ctx.restore();
 
     // Rivets
     [
