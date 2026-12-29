@@ -48,39 +48,53 @@
         <div class="brand-text">
           <div class="hud-title">BEACON-PRISM <span>PANTOGRAPH</span></div>
           <div class="hud-level-row">
-            <span id="hud-level" class="pill pill-level">LEVEL 1</span>
-            <span id="hud-status" class="pill pill-status status-ready">READY</span>
+            <span id="hud-level" class="pill pill-level" title="Current Level">LEVEL 1</span>
+            <span id="hud-status" class="pill pill-status status-ready" title="Current Game Status">READY</span>
           </div>
         </div>
       </div>
 
       <div class="hud-metrics">
-        <div class="metric-card">
-          <span class="metric-label">SCORE</span>
+        <div class="metric-card card-gold" aria-label="Score">
+          <span class="metric-label">
+            <svg class="hud-ico ico-gold" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l1.95 3.95 4.35.63-3.15 3.07.74 4.35L8 11.45 4.11 13.5l.74-4.35L1.7 6.08l4.35-.63L8 1.5z" fill="currentColor"/></svg>
+            SCORE
+          </span>
           <span id="hud-score" class="metric-value value-gold">00000</span>
+          <span class="metric-sub">POINTS</span>
         </div>
 
-        <div class="metric-card">
-          <span class="metric-label">TIME LEFT</span>
+        <div id="card-time" class="metric-card card-cyan" aria-label="Remaining Time">
+          <span class="metric-label">
+            <svg class="hud-ico ico-cyan" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 5.5v3.2l2.1 1.3M6.2 1.8h3.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            TIME LEFT
+          </span>
           <span id="hud-time" class="metric-value value-time">01:15.0</span>
+          <span class="metric-sub">REMAINING</span>
         </div>
 
-        <div class="metric-card metric-wide">
+        <div class="metric-card metric-wide card-cyan" aria-label="Drawing Completion Percentage">
           <div class="metric-row">
-            <span class="metric-label">BLUEPRINT</span>
+            <span class="metric-label">
+              <svg class="hud-ico ico-cyan" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5l2.8-.7 7.6-7.6-2.1-2.1-7.6 7.6-.7 2.8zM9.8 4.1l2.1 2.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+              COMPLETION
+            </span>
             <span id="hud-progress-text" class="metric-value-sm value-cyan">0%</span>
           </div>
           <div class="meter-track">
             <div id="hud-progress-bar" class="meter-fill fill-cyan" style="width: 0%"></div>
           </div>
           <div class="metric-sub">
-            ACC <span id="hud-accuracy">100%</span>
+            ACCURACY <span id="hud-accuracy" class="sub-strong">100%</span>
           </div>
         </div>
 
-        <div class="metric-card metric-wide">
+        <div id="card-energy" class="metric-card metric-wide card-emerald" aria-label="Energy Level">
           <div class="metric-row">
-            <span class="metric-label">PRISM ENERGY</span>
+            <span class="metric-label">
+              <svg class="hud-ico ico-emerald" viewBox="0 0 16 16" aria-hidden="true"><path d="M9 1.5L3.5 9H8l-1 5.5L12.5 7H8l1-5.5z" fill="currentColor"/></svg>
+              ENERGY
+            </span>
             <span id="hud-energy-text" class="metric-value-sm value-energy">100%</span>
           </div>
           <div class="meter-track">
@@ -89,9 +103,12 @@
           <div class="metric-sub" id="hud-hazard-status">CLEAR SKIES</div>
         </div>
 
-        <div class="metric-card metric-ratio">
+        <div class="metric-card metric-ratio card-dual" aria-label="Pantograph Scaling Ratio">
           <div class="metric-row">
-            <span class="metric-label">SCALE RATIO</span>
+            <span class="metric-label">
+              <svg class="hud-ico ico-gold" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5L13.5 2.5M9 2.5h4.5V7M2.5 9v4.5H7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              SCALE
+            </span>
             <span id="hud-ratio-value" class="ratio-live">2.0×</span>
             <span id="hud-target-ratio" class="target-chip">TGT 2.5×</span>
           </div>

@@ -291,10 +291,12 @@
     level: document.getElementById("hud-level"),
     status: document.getElementById("hud-status"),
     score: document.getElementById("hud-score"),
+    cardTime: document.getElementById("card-time"),
     time: document.getElementById("hud-time"),
     progressText: document.getElementById("hud-progress-text"),
     progressBar: document.getElementById("hud-progress-bar"),
     accuracy: document.getElementById("hud-accuracy"),
+    cardEnergy: document.getElementById("card-energy"),
     energyText: document.getElementById("hud-energy-text"),
     energyBar: document.getElementById("hud-energy-bar"),
     hazardStatus: document.getElementById("hud-hazard-status"),
@@ -1194,19 +1196,23 @@
 
     dom.level.textContent = `LEVEL ${def.id}`;
     dom.score.textContent = String(state.score).padStart(5, "0");
+    const timeUrgent = state.timeLeft <= 15 && state.mode === "playing";
     dom.time.textContent = formatTime(state.timeLeft);
-    dom.time.classList.toggle("time-urgent", state.timeLeft <= 15 && state.mode === "playing");
+    dom.time.classList.toggle("time-urgent", timeUrgent);
+    if (dom.cardTime) dom.cardTime.classList.toggle("card-urgent", timeUrgent);
 
     dom.progressText.textContent = `${pct}%`;
     dom.progressBar.style.width = `${pct}%`;
     dom.accuracy.textContent = `${state.accuracy}%`;
 
     const en = Math.round(state.energy);
+    const energyLow = en < 30;
     dom.energyText.textContent = `${en}%`;
-    dom.energyText.classList.toggle("energy-low", en < 30);
+    dom.energyText.classList.toggle("energy-low", energyLow);
     dom.energyBar.style.width = `${en}%`;
     dom.energyBar.classList.toggle("energy-mid", en >= 30 && en < 55);
-    dom.energyBar.classList.toggle("energy-low", en < 30);
+    dom.energyBar.classList.toggle("energy-low", energyLow);
+    if (dom.cardEnergy) dom.cardEnergy.classList.toggle("card-energy-low", energyLow && state.mode === "playing");
 
     if (def.fogActive) {
       if (state.inFog) {
