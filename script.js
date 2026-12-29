@@ -252,34 +252,35 @@
     {
       id: 2,
       name: "Storm Refraction Finale",
-      subtitle: "Twin-Prism Compass Matrix",
-      timeLimit: 68, // High-pressure reduced time limit
-      requiredAccuracy: 68, // Precision required for the finale
-      initialRatio: 2.5,
-      captureRadius: 8.8, // Tighter precision tolerance
-      playerSpeed: 174,
-      mouseSpeed: 222,
-      energyIdleDrain: 1.65,
-      energyOffPathDrain: 5.8,
-      energyOnPathDrain: 1.25,
-      energyTraceGain: 0.5,
-      energyRatioShiftCost: 2.0,
-      energyWaypointGain: 7,
+      subtitle: "Tri-Stage Fresnel Storm Matrix",
+      timeLimit: 60, // Tight 60s high-pressure finale clock
+      requiredAccuracy: 72, // High precision required
+      initialRatio: 2.0, // Forces immediate pantograph calibration under pressure
+      captureRadius: 8.2, // Strict precision tolerance
+      playerSpeed: 176,
+      mouseSpeed: 226,
+      energyIdleDrain: 1.8,
+      energyOffPathDrain: 6.4,
+      energyOnPathDrain: 1.35,
+      energyTraceGain: 0.48,
+      energyRatioShiftCost: 2.2,
+      energyWaypointGain: 6,
       fogActive: true,
       shadowActive: true,
       stages: [
         {
-          label: "Stage 1: Storm Compass",
+          label: "Stage 1: Storm Octagram",
           targetRatio: 2.5,
           polylines: [
             // Outer compass diamond
             [[0.0, -0.88], [0.88, 0.0], [0.0, 0.88], [-0.88, 0.0], [0.0, -0.88]],
-            // Inscribed inner square
-            [[-0.44, -0.44], [0.44, -0.44], [0.44, 0.44], [-0.44, 0.44], [-0.44, -0.44]],
-            // Diagonal & cardinal crosshairs
+            // Inscribed square
+            [[-0.62, -0.62], [0.62, -0.62], [0.62, 0.62], [-0.62, 0.62], [-0.62, -0.62]],
+            // Intersecting diagonals & cardinal axes
             [[-0.62, -0.62], [0.62, 0.62]],
             [[0.62, -0.62], [-0.62, 0.62]],
             [[0.0, -0.88], [0.0, 0.88]],
+            [[-0.88, 0.0], [0.88, 0.0]],
           ],
         },
         {
@@ -293,6 +294,15 @@
             [[0.0, -0.45], [0.39, -0.22], [0.39, 0.22], [0.0, 0.45], [-0.39, 0.22], [-0.39, -0.22], [0.0, -0.45]],
             // Central vertical refraction axis
             [[0.0, -0.86], [0.0, 0.86]],
+          ],
+        },
+        {
+          label: "Stage 3: Beacon Core Lock",
+          targetRatio: 2.0,
+          polylines: [
+            // Tight inner hourglass & outer diamond lock
+            [[-0.72, -0.72], [0.72, -0.72], [-0.72, 0.72], [0.72, 0.72], [-0.72, -0.72]],
+            [[0.0, -0.84], [0.56, 0.0], [0.0, 0.84], [-0.56, 0.0], [0.0, -0.84]],
           ],
         },
       ],
@@ -3960,7 +3970,7 @@
       ctx.font = "600 10.5px ui-monospace, monospace";
       ctx.fillStyle = "#d3b9e8";
       ctx.fillText(
-        `Stage ${state.stageIndex + 1}/2  •  Target ${stage.targetRatio.toFixed(1)}×`,
+        `Stage ${state.stageIndex + 1}/${state.stagesData.length}  •  Target ${stage.targetRatio.toFixed(1)}×`,
         134,
         577
       );
