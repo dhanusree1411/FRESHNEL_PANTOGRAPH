@@ -467,7 +467,38 @@
 
   // Input state
   const keys = new Set();
-  const pointer = { down: false, x: BP_CENTER.x, y: BP_CENTER.y, inside: false };
+  const pointer = { down: false, active: false, x: BP_CENTER.x, y: BP_CENTER.y, inside: false };
+
+  // Restricts Tracing Node A inside BOTH the Miniature Blueprint Table (BP_BOX)
+  // and the inverse-projected Giant Prism Wall (WALL_BOX) so neither Node A nor
+  // Prism B can ever leave its playable drawing area at any scale ratio.
+  function getPlayableBounds(ratio = state.ratio) {
+    const bpPad = 10;
+    const wallPad = 14;
+    const safeRatio = Math.max(0.5, ratio);
+
+    const minX = Math.max(BP_BOX.x + bpPad, ANCHOR.x + (WALL_BOX.x + wallPad - ANCHOR.x) / safeRatio);
+    const maxX = Math.min(BP_BOX.x + BP_BOX.w - bpPad, ANCHOR.x + (WALL_BOX.x + WALL_BOX.w - wallPad - ANCHOR.x) / safeRatio);
+    const minY = Math.max(BP_BOX.y + bpPad, ANCHOR.y + (WALL_BOX.y + wallPad - ANCHOR.y) / safeRatio);
+    const maxY = Math.min(BP_BOX.y + BP_BOX.h - bpPad, ANCHOR.y + (WALL_BOX.y + WALL_BOX.h - wallPad - ANCHOR.y) / safeRatio);
+
+    return { minX, maxX, minY, maxY };
+  }
+
+  function clampToPlayableArea(x, y, ratio = state.ratio) {
+    const b = getPlayableBounds(ratio);
+    const cx = Math.max(b.minX, Math.min(b.maxX, x));
+    const cy = Math.max(b.minY, Math.min(b.maxY, y));
+    return {
+      x: cx,
+      y: cy,
+      clamped: cx !== x || cy !== y,
+    };
+  }
+
+  function isPointInBox(px, py, box) {
+    return px >= box.x && px <= box.x + box.w && py >= box.y && py <= box.y + box.h;
+  }
 
   // ==================== INITIALIZATION & LEVEL SETUP ====================
   function loadLevel(levelIdx, startPlaying = true) {
@@ -529,6 +560,7 @@
     }
 
     pointer.down = false;
+    pointer.active = false;
     state.mode = startPlaying ? "playing" : "menu";
     state.helpOpen = false;
     updateOverlays();
@@ -579,6 +611,10 @@
     if (state.ratio === nextRatio) return;
     sound.unlock();
     state.ratio = nextRatio;
+    // Immediately keep Node A and projected Prism B inside playable area at the new ratio
+    const clampedPos = clampToPlayableArea(state.player.x, state.player.y, state.ratio);
+    state.player.x = clampedPos.x;
+    state.player.y = clampedPos.y;
     const matched = Math.abs(state.ratio - getTargetRatio()) < 0.01;
     sound.playRatioShift(matched);
     state.beamFlash = matched ? 1.0 : 0.35;
@@ -763,7 +799,7 @@
     }
     state.inFog = playerInFog;
 
-    // 1. Player Movement (Keyboard + Mouse)
+    // 1. Player Movement (Keyboard: WASD + Arrow Keys, Mouse: Move + Click-Drag)
     let moveX = 0;
     let moveY = 0;
     if (keys.has("ArrowLeft") || keys.has("KeyA")) moveX -= 1;
@@ -776,30 +812,34 @@
     let vy = 0;
 
     if (moveX !== 0 || moveY !== 0) {
+      // Keyboard input takes priority and clears hover-follow until the mouse moves again
+      pointer.active = false;
       const mag = Math.hypot(moveX, moveY);
       const speed = def.playerSpeed * (precision ? 0.44 : 1.0);
       vx = (moveX / mag) * speed;
       vy = (moveY / mag) * speed;
-    } else if (pointer.down) {
-      // Allow dragging either Node A on the miniature table OR Node B directly on the giant wall!
-      let targetX = pointer.x;
-      let targetY = pointer.y;
-      const inWall =
-        pointer.x >= WALL_BOX.x &&
-        pointer.x <= WALL_BOX.x + WALL_BOX.w &&
-        pointer.y >= WALL_BOX.y &&
-        pointer.y <= WALL_BOX.y + WALL_BOX.h;
-      if (inWall) {
-        targetX = ANCHOR.x + (pointer.x - ANCHOR.x) / state.ratio;
-        targetY = ANCHOR.y + (pointer.y - ANCHOR.y) / state.ratio;
-      }
-      const dx = targetX - state.player.x;
-      const dy = targetY - state.player.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 2) {
-        const speed = Math.min(def.mouseSpeed * (precision ? 0.48 : 1.0), dist * 8.5);
-        vx = (dx / dist) * speed;
-        vy = (dy / dist) * speed;
+    } else if (pointer.down || (pointer.active && pointer.inside)) {
+      const inBp = isPointInBox(pointer.x, pointer.y, BP_BOX);
+      const inWall = isPointInBox(pointer.x, pointer.y, WALL_BOX);
+      // Track freely when hovering inside either playable drawing area,
+      // or continuously while clicking/dragging anywhere on the canvas
+      if (pointer.down || inBp || inWall) {
+        let targetX = pointer.x;
+        let targetY = pointer.y;
+        if (inWall) {
+          // Inverse-project pointer from Giant Prism Wall back into Node A space
+          targetX = ANCHOR.x + (pointer.x - ANCHOR.x) / state.ratio;
+          targetY = ANCHOR.y + (pointer.y - ANCHOR.y) / state.ratio;
+        }
+        const clampedTarget = clampToPlayableArea(targetX, targetY, state.ratio);
+        const dx = clampedTarget.x - state.player.x;
+        const dy = clampedTarget.y - state.player.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 1.8) {
+          const speed = Math.min(def.mouseSpeed * (precision ? 0.48 : 1.0), dist * 9.0);
+          vx = (dx / dist) * speed;
+          vy = (dy / dist) * speed;
+        }
       }
     }
 
@@ -815,10 +855,11 @@
     state.player.x += vx * dt;
     state.player.y += vy * dt;
 
-    // Clamp Tracing Node A cleanly within the Miniature Blueprint Table
-    const pad = 10;
-    state.player.x = Math.max(BP_BOX.x + pad, Math.min(BP_BOX.x + BP_BOX.w - pad, state.player.x));
-    state.player.y = Math.max(BP_BOX.y + pad, Math.min(BP_BOX.y + BP_BOX.h - pad, state.player.y));
+    // Restrict Tracing Node A (and projected Prism B) to the playable drawing area
+    const clampedPlayer = clampToPlayableArea(state.player.x, state.player.y, state.ratio);
+    state.player.x = clampedPlayer.x;
+    state.player.y = clampedPlayer.y;
+    state.player.atBoundary = clampedPlayer.clamped;
 
     // 2. Record Timestamped Movement History for Exact 3.0s Shadow Delay
     if (def.shadowActive) {
@@ -2302,452 +2343,452 @@
   }
 
   function drawDeckAndWallFrame(def, stage, ratioMatched) {
-              // Left brass drafting pier base
-              const pier = ctx.createLinearGradient(0, 480, 0, 720);
-              pier.addColorStop(0, "#17273a");
-              pier.addColorStop(1, "#0a131f");
-              ctx.fillStyle = pier;
-              ctx.beginPath();
-              ctx.moveTo(0, 498);
-              ctx.lineTo(395, 498);
-              ctx.lineTo(425, 720);
-              ctx.lineTo(0, 720);
-              ctx.closePath();
-              ctx.fill();
+    // Left brass drafting pier base
+    const pier = ctx.createLinearGradient(0, 480, 0, 720);
+    pier.addColorStop(0, "#17273a");
+    pier.addColorStop(1, "#0a131f");
+    ctx.fillStyle = pier;
+    ctx.beginPath();
+    ctx.moveTo(0, 498);
+    ctx.lineTo(395, 498);
+    ctx.lineTo(425, 720);
+    ctx.lineTo(0, 720);
+    ctx.closePath();
+    ctx.fill();
 
-              // Brass pier railing & trim
-              ctx.strokeStyle = "rgba(212, 164, 77, 0.55)";
-              ctx.lineWidth = 3;
-              ctx.beginPath();
-              ctx.moveTo(0, 498);
-              ctx.lineTo(395, 498);
-              ctx.stroke();
+    // Brass pier railing & trim
+    ctx.strokeStyle = "rgba(212, 164, 77, 0.55)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, 498);
+    ctx.lineTo(395, 498);
+    ctx.stroke();
 
-              // Giant Drawing Wall outer drop shadow
-              ctx.fillStyle = "rgba(0, 0, 0, 0.48)";
-              roundRect(ctx, WALL_BOX.x - 10, WALL_BOX.y - 6, WALL_BOX.w + 26, WALL_BOX.h + 24, 14);
-              ctx.fill();
+    // Giant Drawing Wall outer drop shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.48)";
+    roundRect(ctx, WALL_BOX.x - 10, WALL_BOX.y - 6, WALL_BOX.w + 26, WALL_BOX.h + 24, 14);
+    ctx.fill();
 
-              // Giant Drawing Wall stone/slate body
-              const wallGrad = ctx.createLinearGradient(WALL_BOX.x, WALL_BOX.y, WALL_BOX.x + WALL_BOX.w, WALL_BOX.y + WALL_BOX.h);
-              wallGrad.addColorStop(0, "rgba(8, 25, 44, 0.92)");
-              wallGrad.addColorStop(0.5, "rgba(5, 18, 34, 0.94)");
-              wallGrad.addColorStop(1, "rgba(9, 26, 46, 0.92)");
-              ctx.fillStyle = wallGrad;
-              roundRect(ctx, WALL_BOX.x, WALL_BOX.y, WALL_BOX.w, WALL_BOX.h, 12);
-              ctx.fill();
+    // Giant Drawing Wall stone/slate body
+    const wallGrad = ctx.createLinearGradient(WALL_BOX.x, WALL_BOX.y, WALL_BOX.x + WALL_BOX.w, WALL_BOX.y + WALL_BOX.h);
+    wallGrad.addColorStop(0, "rgba(8, 25, 44, 0.92)");
+    wallGrad.addColorStop(0.5, "rgba(5, 18, 34, 0.94)");
+    wallGrad.addColorStop(1, "rgba(9, 26, 46, 0.92)");
+    ctx.fillStyle = wallGrad;
+    roundRect(ctx, WALL_BOX.x, WALL_BOX.y, WALL_BOX.w, WALL_BOX.h, 12);
+    ctx.fill();
 
-              // Subtle architectural grid inside giant wall
-              ctx.save();
-              roundRect(ctx, WALL_BOX.x, WALL_BOX.y, WALL_BOX.w, WALL_BOX.h, 12);
-              ctx.clip();
+    // Subtle architectural grid inside giant wall
+    ctx.save();
+    roundRect(ctx, WALL_BOX.x, WALL_BOX.y, WALL_BOX.w, WALL_BOX.h, 12);
+    ctx.clip();
 
-              ctx.strokeStyle = ratioMatched
-                ? "rgba(56, 232, 255, 0.085)"
-                : "rgba(255, 185, 85, 0.07)";
-              ctx.lineWidth = 1;
-              const step = 32;
-              for (let x = WALL_BOX.x + step; x < WALL_BOX.x + WALL_BOX.w; x += step) {
-                ctx.beginPath();
-                ctx.moveTo(x, WALL_BOX.y);
-                ctx.lineTo(x, WALL_BOX.y + WALL_BOX.h);
-                ctx.stroke();
-              }
-              for (let y = WALL_BOX.y + step; y < WALL_BOX.y + WALL_BOX.h; y += step) {
-                ctx.beginPath();
-                ctx.moveTo(WALL_BOX.x, y);
-                ctx.lineTo(WALL_BOX.x + WALL_BOX.w, y);
-                ctx.stroke();
-              }
+    ctx.strokeStyle = ratioMatched
+      ? "rgba(56, 232, 255, 0.085)"
+      : "rgba(255, 185, 85, 0.07)";
+    ctx.lineWidth = 1;
+    const step = 32;
+    for (let x = WALL_BOX.x + step; x < WALL_BOX.x + WALL_BOX.w; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x, WALL_BOX.y);
+      ctx.lineTo(x, WALL_BOX.y + WALL_BOX.h);
+      ctx.stroke();
+    }
+    for (let y = WALL_BOX.y + step; y < WALL_BOX.y + WALL_BOX.h; y += step) {
+      ctx.beginPath();
+      ctx.moveTo(WALL_BOX.x, y);
+      ctx.lineTo(WALL_BOX.x + WALL_BOX.w, y);
+      ctx.stroke();
+    }
 
-              // Wall beam lock pulse sheen
-              if (state.beamFlash > 0) {
-                ctx.fillStyle = ratioMatched
-                  ? `rgba(56, 232, 255, ${state.beamFlash * 0.16})`
-                  : `rgba(255, 120, 80, ${state.beamFlash * 0.12})`;
-                ctx.fillRect(WALL_BOX.x, WALL_BOX.y, WALL_BOX.w, WALL_BOX.h);
-              }
-              ctx.restore();
+    // Wall beam lock pulse sheen
+    if (state.beamFlash > 0) {
+      ctx.fillStyle = ratioMatched
+        ? `rgba(56, 232, 255, ${state.beamFlash * 0.16})`
+        : `rgba(255, 120, 80, ${state.beamFlash * 0.12})`;
+      ctx.fillRect(WALL_BOX.x, WALL_BOX.y, WALL_BOX.w, WALL_BOX.h);
+    }
+    ctx.restore();
 
-              // Brass mechanical bezel around giant projection wall
-              ctx.strokeStyle = ratioMatched ? "#56d6f5" : "#d4a44d";
-              ctx.lineWidth = 3;
-              roundRect(ctx, WALL_BOX.x, WALL_BOX.y, WALL_BOX.w, WALL_BOX.h, 12);
-              ctx.stroke();
+    // Brass mechanical bezel around giant projection wall
+    ctx.strokeStyle = ratioMatched ? "#56d6f5" : "#d4a44d";
+    ctx.lineWidth = 3;
+    roundRect(ctx, WALL_BOX.x, WALL_BOX.y, WALL_BOX.w, WALL_BOX.h, 12);
+    ctx.stroke();
 
-              ctx.strokeStyle = "rgba(245, 205, 121, 0.35)";
-              ctx.lineWidth = 1;
-              roundRect(ctx, WALL_BOX.x - 6, WALL_BOX.y - 6, WALL_BOX.w + 12, WALL_BOX.h + 12, 16);
-              ctx.stroke();
+    ctx.strokeStyle = "rgba(245, 205, 121, 0.35)";
+    ctx.lineWidth = 1;
+    roundRect(ctx, WALL_BOX.x - 6, WALL_BOX.y - 6, WALL_BOX.w + 12, WALL_BOX.h + 12, 16);
+    ctx.stroke();
 
-              // Corner brass rivets on wall
-              [
-                [WALL_BOX.x + 12, WALL_BOX.y + 12],
-                [WALL_BOX.x + WALL_BOX.w - 12, WALL_BOX.y + 12],
-                [WALL_BOX.x + 12, WALL_BOX.y + WALL_BOX.h - 12],
-                [WALL_BOX.x + WALL_BOX.w - 12, WALL_BOX.y + WALL_BOX.h - 12],
-              ].forEach(([rx, ry]) => drawRivet(rx, ry, 5));
+    // Corner brass rivets on wall
+    [
+      [WALL_BOX.x + 12, WALL_BOX.y + 12],
+      [WALL_BOX.x + WALL_BOX.w - 12, WALL_BOX.y + 12],
+      [WALL_BOX.x + 12, WALL_BOX.y + WALL_BOX.h - 12],
+      [WALL_BOX.x + WALL_BOX.w - 12, WALL_BOX.y + WALL_BOX.h - 12],
+    ].forEach(([rx, ry]) => drawRivet(rx, ry, 5));
 
-              // Anchor pedestal pillar on far left
-              const pedGrad = ctx.createLinearGradient(ANCHOR.x - 28, ANCHOR.y, ANCHOR.x + 28, ANCHOR.y);
-              pedGrad.addColorStop(0, "#102032");
-              pedGrad.addColorStop(0.5, "#253e59");
-              pedGrad.addColorStop(1, "#0d1a29");
-              ctx.fillStyle = pedGrad;
-              ctx.fillRect(ANCHOR.x - 22, ANCHOR.y, 44, 152);
-              ctx.strokeStyle = "#b88b3b";
-              ctx.lineWidth = 2;
-              ctx.strokeRect(ANCHOR.x - 22, ANCHOR.y, 44, 152);
+    // Anchor pedestal pillar on far left
+    const pedGrad = ctx.createLinearGradient(ANCHOR.x - 28, ANCHOR.y, ANCHOR.x + 28, ANCHOR.y);
+    pedGrad.addColorStop(0, "#102032");
+    pedGrad.addColorStop(0.5, "#253e59");
+    pedGrad.addColorStop(1, "#0d1a29");
+    ctx.fillStyle = pedGrad;
+    ctx.fillRect(ANCHOR.x - 22, ANCHOR.y, 44, 152);
+    ctx.strokeStyle = "#b88b3b";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(ANCHOR.x - 22, ANCHOR.y, 44, 152);
 
-              // Label header embedded along top of giant wall (auto-sized to text!)
-              const wallLabel = `GIANT PRISM WALL • ${stage.label.toUpperCase()}`;
-              ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
-              const wallPillW = Math.ceil(ctx.measureText(wallLabel).width) + 22;
-              ctx.fillStyle = "rgba(5, 16, 30, 0.84)";
-              roundRect(ctx, WALL_BOX.x + 18, WALL_BOX.y - 14, wallPillW, 24, 6);
-              ctx.fill();
-              ctx.strokeStyle = ratioMatched ? "rgba(56, 232, 255, 0.6)" : "rgba(245, 205, 121, 0.6)";
-              ctx.lineWidth = 1.2;
-              roundRect(ctx, WALL_BOX.x + 18, WALL_BOX.y - 14, wallPillW, 24, 6);
-              ctx.stroke();
+    // Label header embedded along top of giant wall (auto-sized to text!)
+    const wallLabel = `GIANT PRISM WALL • ${stage.label.toUpperCase()}`;
+    ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
+    const wallPillW = Math.ceil(ctx.measureText(wallLabel).width) + 22;
+    ctx.fillStyle = "rgba(5, 16, 30, 0.84)";
+    roundRect(ctx, WALL_BOX.x + 18, WALL_BOX.y - 14, wallPillW, 24, 6);
+    ctx.fill();
+    ctx.strokeStyle = ratioMatched ? "rgba(56, 232, 255, 0.6)" : "rgba(245, 205, 121, 0.6)";
+    ctx.lineWidth = 1.2;
+    roundRect(ctx, WALL_BOX.x + 18, WALL_BOX.y - 14, wallPillW, 24, 6);
+    ctx.stroke();
 
-              ctx.fillStyle = ratioMatched ? "#8df3ff" : "#ffcf5c";
-              ctx.textAlign = "left";
-              ctx.fillText(wallLabel, WALL_BOX.x + 29, WALL_BOX.y + 2);
+    ctx.fillStyle = ratioMatched ? "#8df3ff" : "#ffcf5c";
+    ctx.textAlign = "left";
+    ctx.fillText(wallLabel, WALL_BOX.x + 29, WALL_BOX.y + 2);
 
-              if (!ratioMatched && state.mode === "playing") {
-                ctx.fillStyle = "rgba(255, 79, 109, 0.9)";
-                ctx.font = "800 12px ui-monospace, monospace";
-                ctx.textAlign = "right";
-                ctx.fillText(
-                  `SCALE MISMATCH: ${state.ratio.toFixed(1)}× ≠ ${stage.targetRatio.toFixed(1)}×`,
-                  WALL_BOX.x + WALL_BOX.w - 18,
-                  WALL_BOX.y + 20
-                );
-              }
-              ctx.textAlign = "left";
-            }
+    if (!ratioMatched && state.mode === "playing") {
+      ctx.fillStyle = "rgba(255, 79, 109, 0.9)";
+      ctx.font = "800 12px ui-monospace, monospace";
+      ctx.textAlign = "right";
+      ctx.fillText(
+        `SCALE MISMATCH: ${state.ratio.toFixed(1)}× ≠ ${stage.targetRatio.toFixed(1)}×`,
+        WALL_BOX.x + WALL_BOX.w - 18,
+        WALL_BOX.y + 20
+      );
+    }
+    ctx.textAlign = "left";
+  }
 
   function drawBlueprintTable(stage, ratioMatched) {
-              // Table shadow
-              ctx.fillStyle = "rgba(0, 0, 0, 0.52)";
-              roundRect(ctx, BP_BOX.x - 16, BP_BOX.y - 12, BP_BOX.w + 36, BP_BOX.h + 36, 14);
-              ctx.fill();
+    // Table shadow
+    ctx.fillStyle = "rgba(0, 0, 0, 0.52)";
+    roundRect(ctx, BP_BOX.x - 16, BP_BOX.y - 12, BP_BOX.w + 36, BP_BOX.h + 36, 14);
+    ctx.fill();
 
-              // Brass outer casing
-              const casing = ctx.createLinearGradient(BP_BOX.x - 12, BP_BOX.y - 12, BP_BOX.x + BP_BOX.w + 12, BP_BOX.y + BP_BOX.h + 12);
-              casing.addColorStop(0, "#75521d");
-              casing.addColorStop(0.5, "#d9a94c");
-              casing.addColorStop(1, "#5c3f14");
-              ctx.fillStyle = casing;
-              roundRect(ctx, BP_BOX.x - 10, BP_BOX.y - 10, BP_BOX.w + 20, BP_BOX.h + 20, 12);
-              ctx.fill();
+    // Brass outer casing
+    const casing = ctx.createLinearGradient(BP_BOX.x - 12, BP_BOX.y - 12, BP_BOX.x + BP_BOX.w + 12, BP_BOX.y + BP_BOX.h + 12);
+    casing.addColorStop(0, "#75521d");
+    casing.addColorStop(0.5, "#d9a94c");
+    casing.addColorStop(1, "#5c3f14");
+    ctx.fillStyle = casing;
+    roundRect(ctx, BP_BOX.x - 10, BP_BOX.y - 10, BP_BOX.w + 20, BP_BOX.h + 20, 12);
+    ctx.fill();
 
-              // Backlit cyan drafting surface
-              const surface = ctx.createRadialGradient(BP_CENTER.x, BP_CENTER.y, 12, BP_CENTER.x, BP_CENTER.y, 130);
-              surface.addColorStop(0, "#0a3254");
-              surface.addColorStop(1, "#041629");
-              ctx.fillStyle = surface;
-              roundRect(ctx, BP_BOX.x, BP_BOX.y, BP_BOX.w, BP_BOX.h, 8);
-              ctx.fill();
+    // Backlit cyan drafting surface
+    const surface = ctx.createRadialGradient(BP_CENTER.x, BP_CENTER.y, 12, BP_CENTER.x, BP_CENTER.y, 130);
+    surface.addColorStop(0, "#0a3254");
+    surface.addColorStop(1, "#041629");
+    ctx.fillStyle = surface;
+    roundRect(ctx, BP_BOX.x, BP_BOX.y, BP_BOX.w, BP_BOX.h, 8);
+    ctx.fill();
 
-              // Blueprint graph grid
-              ctx.save();
-              roundRect(ctx, BP_BOX.x, BP_BOX.y, BP_BOX.w, BP_BOX.h, 8);
-              ctx.clip();
-              ctx.strokeStyle = "rgba(56, 232, 255, 0.14)";
-              ctx.lineWidth = 1;
-              for (let x = BP_BOX.x + 14; x < BP_BOX.x + BP_BOX.w; x += 14) {
-                ctx.beginPath();
-                ctx.moveTo(x, BP_BOX.y);
-                ctx.lineTo(x, BP_BOX.y + BP_BOX.h);
-                ctx.stroke();
-              }
-              for (let y = BP_BOX.y + 14; y < BP_BOX.y + BP_BOX.h; y += 14) {
-                ctx.beginPath();
-                ctx.moveTo(BP_BOX.x, y);
-                ctx.lineTo(BP_BOX.x + BP_BOX.w, y);
-                ctx.stroke();
-              }
-              ctx.restore();
+    // Blueprint graph grid
+    ctx.save();
+    roundRect(ctx, BP_BOX.x, BP_BOX.y, BP_BOX.w, BP_BOX.h, 8);
+    ctx.clip();
+    ctx.strokeStyle = "rgba(56, 232, 255, 0.14)";
+    ctx.lineWidth = 1;
+    for (let x = BP_BOX.x + 14; x < BP_BOX.x + BP_BOX.w; x += 14) {
+      ctx.beginPath();
+      ctx.moveTo(x, BP_BOX.y);
+      ctx.lineTo(x, BP_BOX.y + BP_BOX.h);
+      ctx.stroke();
+    }
+    for (let y = BP_BOX.y + 14; y < BP_BOX.y + BP_BOX.h; y += 14) {
+      ctx.beginPath();
+      ctx.moveTo(BP_BOX.x, y);
+      ctx.lineTo(BP_BOX.x + BP_BOX.w, y);
+      ctx.stroke();
+    }
+    ctx.restore();
 
-              // Crisp cyan inner border
-              ctx.strokeStyle = ratioMatched ? "#38e8ff" : "#ffcf5c";
-              ctx.lineWidth = 1.6;
-              roundRect(ctx, BP_BOX.x, BP_BOX.y, BP_BOX.w, BP_BOX.h, 8);
-              ctx.stroke();
+    // Crisp cyan inner border
+    ctx.strokeStyle = ratioMatched ? "#38e8ff" : "#ffcf5c";
+    ctx.lineWidth = 1.6;
+    roundRect(ctx, BP_BOX.x, BP_BOX.y, BP_BOX.w, BP_BOX.h, 8);
+    ctx.stroke();
 
-              // Rivets
-              [
-                [BP_BOX.x - 4, BP_BOX.y - 4],
-                [BP_BOX.x + BP_BOX.w + 4, BP_BOX.y - 4],
-                [BP_BOX.x - 4, BP_BOX.y + BP_BOX.h + 4],
-                [BP_BOX.x + BP_BOX.w + 4, BP_BOX.y + BP_BOX.h + 4],
-              ].forEach(([rx, ry]) => drawRivet(rx, ry, 3.6));
+    // Rivets
+    [
+      [BP_BOX.x - 4, BP_BOX.y - 4],
+      [BP_BOX.x + BP_BOX.w + 4, BP_BOX.y - 4],
+      [BP_BOX.x - 4, BP_BOX.y + BP_BOX.h + 4],
+      [BP_BOX.x + BP_BOX.w + 4, BP_BOX.y + BP_BOX.h + 4],
+    ].forEach(([rx, ry]) => drawRivet(rx, ry, 3.6));
 
-              // Title tag above miniature table
-              ctx.font = "800 11px 'Segoe UI', system-ui, sans-serif";
-              ctx.fillStyle = "#8df3ff";
-              ctx.textAlign = "center";
-              ctx.fillText("MINIATURE BLUEPRINT", BP_CENTER.x, BP_BOX.y - 16);
-              ctx.font = "700 10px ui-monospace, monospace";
-              ctx.fillStyle = ratioMatched ? "#41f2a6" : "#ffcf5c";
-              ctx.fillText(`TARGET ${stage.targetRatio.toFixed(1)}×`, BP_CENTER.x, BP_BOX.y + BP_BOX.h + 24);
-              ctx.textAlign = "left";
-            }
+    // Title tag above miniature table
+    ctx.font = "800 11px 'Segoe UI', system-ui, sans-serif";
+    ctx.fillStyle = "#8df3ff";
+    ctx.textAlign = "center";
+    ctx.fillText("MINIATURE BLUEPRINT", BP_CENTER.x, BP_BOX.y - 16);
+    ctx.font = "700 10px ui-monospace, monospace";
+    ctx.fillStyle = ratioMatched ? "#41f2a6" : "#ffcf5c";
+    ctx.fillText(`TARGET ${stage.targetRatio.toFixed(1)}×`, BP_CENTER.x, BP_BOX.y + BP_BOX.h + 24);
+    ctx.textAlign = "left";
+  }
 
   function drawBlueprintAndProgress(stage, ratioMatched, def) {
-              const t = state.ambientTime;
-              const targetR = stage.targetRatio;
+    const t = state.ambientTime;
+    const targetR = stage.targetRatio;
 
-              // 1. Guide lines on MINIATURE blueprint table
-              for (const seg of stage.segments) {
-                ctx.strokeStyle = "rgba(56, 232, 255, 0.34)";
-                ctx.lineWidth = 3;
-                ctx.lineCap = "round";
-                ctx.setLineDash([5, 5]);
-                ctx.beginPath();
-                ctx.moveTo(seg.p1.x, seg.p1.y);
-                ctx.lineTo(seg.p2.x, seg.p2.y);
-                ctx.stroke();
-                ctx.setLineDash([]);
+    // 1. Guide lines on MINIATURE blueprint table
+    for (const seg of stage.segments) {
+      ctx.strokeStyle = "rgba(56, 232, 255, 0.34)";
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(seg.p1.x, seg.p1.y);
+      ctx.lineTo(seg.p2.x, seg.p2.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
 
-                // Traced luminous portion on blueprint
-                ctx.strokeStyle = "#38e8ff";
-                ctx.shadowColor = "#38e8ff";
-                ctx.shadowBlur = 8;
-                ctx.lineWidth = 3.5;
-                drawTracedSamples(seg.samples, 1.0, false);
-                ctx.shadowBlur = 0;
-              }
+      // Traced luminous portion on blueprint
+      ctx.strokeStyle = "#38e8ff";
+      ctx.shadowColor = "#38e8ff";
+      ctx.shadowBlur = 8;
+      ctx.lineWidth = 3.5;
+      drawTracedSamples(seg.samples, 1.0, false);
+      ctx.shadowBlur = 0;
+    }
 
-              // 2. Guide lines on GIANT WALL (always at target scale ratio!)
-              for (const seg of stage.segments) {
-                const wp1 = projectPoint(seg.p1.x, seg.p1.y, targetR);
-                const wp2 = projectPoint(seg.p2.x, seg.p2.y, targetR);
+    // 2. Guide lines on GIANT WALL (always at target scale ratio!)
+    for (const seg of stage.segments) {
+      const wp1 = projectPoint(seg.p1.x, seg.p1.y, targetR);
+      const wp2 = projectPoint(seg.p2.x, seg.p2.y, targetR);
 
-                // Soft blueprint glow underneath
-                ctx.strokeStyle = ratioMatched ? "rgba(56, 232, 255, 0.28)" : "rgba(255, 195, 92, 0.24)";
-                ctx.lineWidth = 10;
-                ctx.lineCap = "round";
-                ctx.beginPath();
-                ctx.moveTo(wp1.x, wp1.y);
-                ctx.lineTo(wp2.x, wp2.y);
-                ctx.stroke();
+      // Soft blueprint glow underneath
+      ctx.strokeStyle = ratioMatched ? "rgba(56, 232, 255, 0.28)" : "rgba(255, 195, 92, 0.24)";
+      ctx.lineWidth = 10;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(wp1.x, wp1.y);
+      ctx.lineTo(wp2.x, wp2.y);
+      ctx.stroke();
 
-                // Dashed cyan guide line
-                ctx.strokeStyle = ratioMatched ? "rgba(110, 238, 255, 0.68)" : "rgba(255, 207, 92, 0.55)";
-                ctx.lineWidth = 2.6;
-                ctx.setLineDash([10, 8]);
-                ctx.beginPath();
-                ctx.moveTo(wp1.x, wp1.y);
-                ctx.lineTo(wp2.x, wp2.y);
-                ctx.stroke();
-                ctx.setLineDash([]);
+      // Dashed cyan guide line
+      ctx.strokeStyle = ratioMatched ? "rgba(110, 238, 255, 0.68)" : "rgba(255, 207, 92, 0.55)";
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      ctx.moveTo(wp1.x, wp1.y);
+      ctx.lineTo(wp2.x, wp2.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
 
-                // Completed golden molten-light line welded onto the giant wall
-                ctx.strokeStyle = "#ffe082";
-                ctx.shadowColor = "#ffcf5c";
-                ctx.shadowBlur = 14;
-                ctx.lineWidth = 5.5;
-                drawTracedSamples(seg.samples, targetR, true);
-                ctx.shadowBlur = 0;
-              }
+      // Completed golden molten-light line welded onto the giant wall
+      ctx.strokeStyle = "#ffe082";
+      ctx.shadowColor = "#ffcf5c";
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 5.5;
+      drawTracedSamples(seg.samples, targetR, true);
+      ctx.shadowBlur = 0;
+    }
 
-              // 3. If scale ratio doesn't match, show a translucent preview silhouette at current ratio
-              if (!ratioMatched) {
-                ctx.save();
-                ctx.globalAlpha = 0.22 + 0.08 * Math.sin(t * 7);
-                ctx.strokeStyle = "#ff6d87";
-                ctx.lineWidth = 2;
-                ctx.setLineDash([4, 4]);
-                for (const seg of stage.segments) {
-                  const gp1 = projectPoint(seg.p1.x, seg.p1.y, state.visualRatio);
-                  const gp2 = projectPoint(seg.p2.x, seg.p2.y, state.visualRatio);
-                  ctx.beginPath();
-                  ctx.moveTo(gp1.x, gp1.y);
-                  ctx.lineTo(gp2.x, gp2.y);
-                  ctx.stroke();
-                }
-                ctx.restore();
-              }
+    // 3. If scale ratio doesn't match, show a translucent preview silhouette at current ratio
+    if (!ratioMatched) {
+      ctx.save();
+      ctx.globalAlpha = 0.22 + 0.08 * Math.sin(t * 7);
+      ctx.strokeStyle = "#ff6d87";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      for (const seg of stage.segments) {
+        const gp1 = projectPoint(seg.p1.x, seg.p1.y, state.visualRatio);
+        const gp2 = projectPoint(seg.p2.x, seg.p2.y, state.visualRatio);
+        ctx.beginPath();
+        ctx.moveTo(gp1.x, gp1.y);
+        ctx.lineTo(gp2.x, gp2.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
-              // 4. Energy Waypoint Nodes on both table and wall
-              for (const wp of stage.waypoints) {
-                const pulse = 1 + 0.2 * Math.sin(t * 5 + wp.x);
-                // Blueprint table node
-                ctx.fillStyle = wp.reached ? "#41f2a6" : "#ffcf5c";
-                ctx.beginPath();
-                ctx.arc(wp.x, wp.y, wp.reached ? 3.5 : 4.2 * pulse, 0, Math.PI * 2);
-                ctx.fill();
+    // 4. Energy Waypoint Nodes on both table and wall
+    for (const wp of stage.waypoints) {
+      const pulse = 1 + 0.2 * Math.sin(t * 5 + wp.x);
+      // Blueprint table node
+      ctx.fillStyle = wp.reached ? "#41f2a6" : "#ffcf5c";
+      ctx.beginPath();
+      ctx.arc(wp.x, wp.y, wp.reached ? 3.5 : 4.2 * pulse, 0, Math.PI * 2);
+      ctx.fill();
 
-                // Wall node
-                const wPt = projectPoint(wp.x, wp.y, targetR);
-                if (wp.reached) {
-                  ctx.fillStyle = "#41f2a6";
-                  ctx.shadowColor = "#41f2a6";
-                  ctx.shadowBlur = 12;
-                  ctx.beginPath();
-                  ctx.arc(wPt.x, wPt.y, 6, 0, Math.PI * 2);
-                  ctx.fill();
-                  ctx.shadowBlur = 0;
-                } else {
-                  ctx.strokeStyle = "rgba(255, 207, 92, 0.78)";
-                  ctx.lineWidth = 2;
-                  ctx.beginPath();
-                  ctx.arc(wPt.x, wPt.y, 8 * pulse, 0, Math.PI * 2);
-                  ctx.stroke();
-                  ctx.fillStyle = "rgba(255, 224, 130, 0.45)";
-                  ctx.beginPath();
-                  ctx.arc(wPt.x, wPt.y, 4, 0, Math.PI * 2);
-                  ctx.fill();
-                }
-              }
+      // Wall node
+      const wPt = projectPoint(wp.x, wp.y, targetR);
+      if (wp.reached) {
+        ctx.fillStyle = "#41f2a6";
+        ctx.shadowColor = "#41f2a6";
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(wPt.x, wPt.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      } else {
+        ctx.strokeStyle = "rgba(255, 207, 92, 0.78)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(wPt.x, wPt.y, 8 * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "rgba(255, 224, 130, 0.45)";
+        ctx.beginPath();
+        ctx.arc(wPt.x, wPt.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
 
-              // Faint sea-fog refraction wobble indicator when in Fog in Level 2
-              if (def.fogActive && state.inFog) {
-                ctx.save();
-                ctx.strokeStyle = "rgba(120, 240, 255, 0.35)";
-                ctx.lineWidth = 2;
-                const bPt = projectPoint(state.player.x, state.player.y, state.visualRatio);
-                const wobX = Math.sin(t * 22) * 10;
-                const wobY = Math.cos(t * 17) * 6;
-                ctx.beginPath();
-                ctx.arc(bPt.x + wobX, bPt.y + wobY, 16, 0, Math.PI * 2);
-                ctx.stroke();
-                ctx.restore();
-              }
-            }
+    // Faint sea-fog refraction wobble indicator when in Fog in Level 2
+    if (def.fogActive && state.inFog) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(120, 240, 255, 0.35)";
+      ctx.lineWidth = 2;
+      const bPt = projectPoint(state.player.x, state.player.y, state.visualRatio);
+      const wobX = Math.sin(t * 22) * 10;
+      const wobY = Math.cos(t * 17) * 6;
+      ctx.beginPath();
+      ctx.arc(bPt.x + wobX, bPt.y + wobY, 16, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
 
   function drawTracedSamples(samples, ratio, onWall) {
-              let drawing = false;
-              ctx.beginPath();
-              for (let i = 0; i < samples.length; i++) {
-                const s = samples[i];
-                if (s.traced) {
-                  const pt = onWall ? projectPoint(s.x, s.y, ratio) : s;
-                  if (!drawing) {
-                    ctx.moveTo(pt.x, pt.y);
-                    drawing = true;
-                  } else {
-                    ctx.lineTo(pt.x, pt.y);
-                  }
-                } else {
-                  drawing = false;
-                }
-              }
-              ctx.stroke();
-            }
+    let drawing = false;
+    ctx.beginPath();
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i];
+      if (s.traced) {
+        const pt = onWall ? projectPoint(s.x, s.y, ratio) : s;
+        if (!drawing) {
+          ctx.moveTo(pt.x, pt.y);
+          drawing = true;
+        } else {
+          ctx.lineTo(pt.x, pt.y);
+        }
+      } else {
+        drawing = false;
+      }
+    }
+    ctx.stroke();
+  }
 
   function drawTrailingShadow(stage) {
-              const hist = state.history;
-              if (hist.length < 2) return;
+    const hist = state.history;
+    if (hist.length < 2) return;
 
-              // Draw faded trailing ribbon behind player (both on Blueprint Table and Giant Wall!)
-              const maxPts = hist.length;
-              ctx.save();
-              ctx.lineCap = "round";
-              for (let i = 1; i < maxPts; i += 2) {
-                const frac = i / maxPts;
-                const p0 = hist[i - 1];
-                const p1 = hist[i];
-                ctx.strokeStyle = `rgba(186, 72, 255, ${frac * 0.42})`;
-                ctx.lineWidth = 1.5 + frac * 3;
-                ctx.beginPath();
-                ctx.moveTo(p0.x, p0.y);
-                ctx.lineTo(p1.x, p1.y);
-                ctx.stroke();
+    // Draw faded trailing ribbon behind player (both on Blueprint Table and Giant Wall!)
+    const maxPts = hist.length;
+    ctx.save();
+    ctx.lineCap = "round";
+    for (let i = 1; i < maxPts; i += 2) {
+      const frac = i / maxPts;
+      const p0 = hist[i - 1];
+      const p1 = hist[i];
+      ctx.strokeStyle = `rgba(186, 72, 255, ${frac * 0.42})`;
+      ctx.lineWidth = 1.5 + frac * 3;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.stroke();
 
-                // Faint wall echo ribbon
-                const w0 = projectPoint(p0.x, p0.y, stage.targetRatio);
-                const w1 = projectPoint(p1.x, p1.y, stage.targetRatio);
-                ctx.strokeStyle = `rgba(170, 62, 240, ${frac * 0.25})`;
-                ctx.lineWidth = 2 + frac * 4;
-                ctx.beginPath();
-                ctx.moveTo(w0.x, w0.y);
-                ctx.lineTo(w1.x, w1.y);
-                ctx.stroke();
-              }
-              ctx.restore();
+      // Faint wall echo ribbon
+      const w0 = projectPoint(p0.x, p0.y, stage.targetRatio);
+      const w1 = projectPoint(p1.x, p1.y, stage.targetRatio);
+      ctx.strokeStyle = `rgba(170, 62, 240, ${frac * 0.25})`;
+      ctx.lineWidth = 2 + frac * 4;
+      ctx.beginPath();
+      ctx.moveTo(w0.x, w0.y);
+      ctx.lineTo(w1.x, w1.y);
+      ctx.stroke();
+    }
+    ctx.restore();
 
-              const sx = state.shadow.x;
-              const sy = state.shadow.y;
-              const sb = projectPoint(sx, sy, stage.targetRatio);
-              const t = state.ambientTime;
+    const sx = state.shadow.x;
+    const sy = state.shadow.y;
+    const sb = projectPoint(sx, sy, stage.targetRatio);
+    const t = state.ambientTime;
 
-              if (!state.shadow.armed) {
-                // Countdown ring before shadow arms at exactly 3.000s
-                const frac = Math.min(1, state.gameTimeMs / SHADOW_DELAY_MS);
-                const rem = Math.max(0, (SHADOW_DELAY_MS - state.gameTimeMs) / 1000);
-                ctx.save();
-                ctx.strokeStyle = "rgba(255, 102, 138, 0.85)";
-                ctx.lineWidth = 3;
-                ctx.beginPath();
-                ctx.arc(sx, sy, 18 * (1 - frac * 0.45), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
-                ctx.stroke();
-                ctx.font = "800 10px ui-monospace, monospace";
-                ctx.fillStyle = "#ff99ad";
-                ctx.textAlign = "center";
-                ctx.fillText(`-${rem.toFixed(1)}s`, sx, sy - 20);
-                ctx.restore();
-                return;
-              }
+    if (!state.shadow.armed) {
+      // Countdown ring before shadow arms at exactly 3.000s
+      const frac = Math.min(1, state.gameTimeMs / SHADOW_DELAY_MS);
+      const rem = Math.max(0, (SHADOW_DELAY_MS - state.gameTimeMs) / 1000);
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 102, 138, 0.85)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 18 * (1 - frac * 0.45), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+      ctx.stroke();
+      ctx.font = "800 10px ui-monospace, monospace";
+      ctx.fillStyle = "#ff99ad";
+      ctx.textAlign = "center";
+      ctx.fillText(`-${rem.toFixed(1)}s`, sx, sy - 20);
+      ctx.restore();
+      return;
+    }
 
-              // Armed & lethal trailing shadow hazard (Blueprint Node A')
-              const glow = ctx.createRadialGradient(sx, sy, 2, sx, sy, 28);
-              glow.addColorStop(0, "rgba(255, 65, 110, 0.95)");
-              glow.addColorStop(0.45, "rgba(148, 38, 224, 0.6)");
-              glow.addColorStop(1, "rgba(40, 0, 70, 0)");
-              ctx.fillStyle = glow;
-              ctx.beginPath();
-              ctx.arc(sx, sy, 28, 0, Math.PI * 2);
-              ctx.fill();
+    // Armed & lethal trailing shadow hazard (Blueprint Node A')
+    const glow = ctx.createRadialGradient(sx, sy, 2, sx, sy, 28);
+    glow.addColorStop(0, "rgba(255, 65, 110, 0.95)");
+    glow.addColorStop(0.45, "rgba(148, 38, 224, 0.6)");
+    glow.addColorStop(1, "rgba(40, 0, 70, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 28, 0, Math.PI * 2);
+    ctx.fill();
 
-              // Jagged rotating refraction ring
-              ctx.save();
-              ctx.translate(sx, sy);
-              ctx.rotate(t * 3.8);
-              ctx.strokeStyle = "#ff5b7e";
-              ctx.lineWidth = 2;
-              ctx.beginPath();
-              for (let i = 0; i < 6; i++) {
-                const a = (i / 6) * Math.PI * 2;
-                const r = i % 2 === 0 ? 12 : 7;
-                if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-                else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-              }
-              ctx.closePath();
-              ctx.stroke();
-              ctx.fillStyle = "#160324";
-              ctx.beginPath();
-              ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.restore();
+    // Jagged rotating refraction ring
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(t * 3.8);
+    ctx.strokeStyle = "#ff5b7e";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const r = i % 2 === 0 ? 12 : 7;
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillStyle = "#160324";
+    ctx.beginPath();
+    ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
-              ctx.font = "800 9px ui-monospace, monospace";
-              ctx.fillStyle = "#ff8fa3";
-              ctx.textAlign = "center";
-              ctx.fillText("−3.0s", sx, sy - 16);
+    ctx.font = "800 9px ui-monospace, monospace";
+    ctx.fillStyle = "#ff8fa3";
+    ctx.textAlign = "center";
+    ctx.fillText("−3.0s", sx, sy - 16);
 
-              // Projected giant wall shadow echo (B')
-              const wallGlow = ctx.createRadialGradient(sb.x, sb.y, 4, sb.x, sb.y, 44);
-              wallGlow.addColorStop(0, "rgba(255, 60, 108, 0.72)");
-              wallGlow.addColorStop(0.5, "rgba(128, 28, 204, 0.4)");
-              wallGlow.addColorStop(1, "rgba(30, 0, 60, 0)");
-              ctx.fillStyle = wallGlow;
-              ctx.beginPath();
-              ctx.arc(sb.x, sb.y, 44, 0, Math.PI * 2);
-              ctx.fill();
+    // Projected giant wall shadow echo (B')
+    const wallGlow = ctx.createRadialGradient(sb.x, sb.y, 4, sb.x, sb.y, 44);
+    wallGlow.addColorStop(0, "rgba(255, 60, 108, 0.72)");
+    wallGlow.addColorStop(0.5, "rgba(128, 28, 204, 0.4)");
+    wallGlow.addColorStop(1, "rgba(30, 0, 60, 0)");
+    ctx.fillStyle = wallGlow;
+    ctx.beginPath();
+    ctx.arc(sb.x, sb.y, 44, 0, Math.PI * 2);
+    ctx.fill();
 
-              ctx.fillStyle = "#1a042b";
-              ctx.strokeStyle = "#ff5b7e";
-              ctx.lineWidth = 2.5;
-              ctx.beginPath();
-              ctx.arc(sb.x, sb.y, 12, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.stroke();
-              ctx.textAlign = "left";
-            }
+    ctx.fillStyle = "#1a042b";
+    ctx.strokeStyle = "#ff5b7e";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(sb.x, sb.y, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.textAlign = "left";
+  }
 
   function drawBeaconBeamToPrism(prismB, ratioMatched) {
     const lx = 1138;
@@ -3392,423 +3433,434 @@
   }
 
   function drawSeaFogBands() {
-              const t = state.ambientTime;
-              for (const band of state.fogBands) {
-                ctx.save();
-                const grad = ctx.createLinearGradient(band.x, 0, band.x + band.w, 0);
-                grad.addColorStop(0, "rgba(110, 210, 235, 0)");
-                grad.addColorStop(0.22, `rgba(130, 224, 245, ${band.alpha * 0.85})`);
-                grad.addColorStop(0.5, `rgba(210, 246, 255, ${band.alpha})`);
-                grad.addColorStop(0.78, `rgba(110, 215, 240, ${band.alpha * 0.85})`);
-                grad.addColorStop(1, "rgba(95, 195, 225, 0)");
+    const t = state.ambientTime;
+    for (const band of state.fogBands) {
+      ctx.save();
+      const grad = ctx.createLinearGradient(band.x, 0, band.x + band.w, 0);
+      grad.addColorStop(0, "rgba(110, 210, 235, 0)");
+      grad.addColorStop(0.22, `rgba(130, 224, 245, ${band.alpha * 0.85})`);
+      grad.addColorStop(0.5, `rgba(210, 246, 255, ${band.alpha})`);
+      grad.addColorStop(0.78, `rgba(110, 215, 240, ${band.alpha * 0.85})`);
+      grad.addColorStop(1, "rgba(95, 195, 225, 0)");
 
-                ctx.fillStyle = grad;
-                ctx.beginPath();
-                ctx.moveTo(band.x - band.skew, 0);
-                ctx.lineTo(band.x + band.w - band.skew, 0);
-                ctx.lineTo(band.x + band.w + band.skew, CANVAS_H);
-                ctx.lineTo(band.x + band.skew, CANVAS_H);
-                ctx.closePath();
-                ctx.fill();
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(band.x - band.skew, 0);
+      ctx.lineTo(band.x + band.w - band.skew, 0);
+      ctx.lineTo(band.x + band.w + band.skew, CANVAS_H);
+      ctx.lineTo(band.x + band.skew, CANVAS_H);
+      ctx.closePath();
+      ctx.fill();
 
-                // Shimmering refraction scanline streaks inside each fog band
-                ctx.strokeStyle = `rgba(220, 252, 255, ${0.18 + 0.1 * Math.sin(t * 5 + band.phase)})`;
-                ctx.lineWidth = 1.5;
-                const midTop = band.x + band.w * 0.5 - band.skew;
-                const midBot = band.x + band.w * 0.5 + band.skew;
-                ctx.beginPath();
-                ctx.moveTo(midTop, 0);
-                ctx.lineTo(midBot, CANVAS_H);
-                ctx.stroke();
+      // Shimmering refraction scanline streaks inside each fog band
+      ctx.strokeStyle = `rgba(220, 252, 255, ${0.18 + 0.1 * Math.sin(t * 5 + band.phase)})`;
+      ctx.lineWidth = 1.5;
+      const midTop = band.x + band.w * 0.5 - band.skew;
+      const midBot = band.x + band.w * 0.5 + band.skew;
+      ctx.beginPath();
+      ctx.moveTo(midTop, 0);
+      ctx.lineTo(midBot, CANVAS_H);
+      ctx.stroke();
 
-                // Edge warning ticks at top of band
-                ctx.strokeStyle = "rgba(130, 238, 255, 0.5)";
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                ctx.moveTo(band.x - band.skew, 0);
-                ctx.lineTo(band.x + band.skew, CANVAS_H);
-                ctx.moveTo(band.x + band.w - band.skew, 0);
-                ctx.lineTo(band.x + band.w + band.skew, CANVAS_H);
-                ctx.stroke();
-                ctx.restore();
-              }
-            }
+      // Edge warning ticks at top of band
+      ctx.strokeStyle = "rgba(130, 238, 255, 0.5)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(band.x - band.skew, 0);
+      ctx.lineTo(band.x + band.skew, CANVAS_H);
+      ctx.moveTo(band.x + band.w - band.skew, 0);
+      ctx.lineTo(band.x + band.w + band.skew, CANVAS_H);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
 
   function drawStormRain() {
-              ctx.save();
-              ctx.strokeStyle = "rgba(170, 215, 245, 0.18)";
-              ctx.lineWidth = 1;
-              const advance = state.mode !== "paused";
-              const dt = 0.016;
-              for (const r of raindrops) {
-                if (advance) {
-                  r.x -= r.speed * 0.24 * dt;
-                  r.y += r.speed * dt;
-                  if (r.y > CANVAS_H) {
-                    r.y = -20;
-                    r.x = Math.random() * (CANVAS_W + 220);
-                  }
-                }
-                ctx.beginPath();
-                ctx.moveTo(r.x, r.y);
-                ctx.lineTo(r.x - r.len * 0.24, r.y + r.len);
-                ctx.stroke();
-              }
-              ctx.restore();
-            }
+    ctx.save();
+    ctx.strokeStyle = "rgba(170, 215, 245, 0.18)";
+    ctx.lineWidth = 1;
+    const advance = state.mode !== "paused";
+    const dt = 0.016;
+    for (const r of raindrops) {
+      if (advance) {
+        r.x -= r.speed * 0.24 * dt;
+        r.y += r.speed * dt;
+        if (r.y > CANVAS_H) {
+          r.y = -20;
+          r.x = Math.random() * (CANVAS_W + 220);
+        }
+      }
+      ctx.beginPath();
+      ctx.moveTo(r.x, r.y);
+      ctx.lineTo(r.x - r.len * 0.24, r.y + r.len);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   function drawParticlesAndText() {
-              for (const p of state.particles) {
-                const alpha = Math.max(0, p.life / p.maxLife);
-                ctx.fillStyle = p.color;
-                ctx.globalAlpha = alpha;
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, p.size * alpha + 0.5, 0, Math.PI * 2);
-                ctx.fill();
-              }
-              ctx.globalAlpha = 1;
+    for (const p of state.particles) {
+      const alpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * alpha + 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
 
-              for (const ft of state.floatingTexts) {
-                const alpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
-                ctx.save();
-                ctx.globalAlpha = alpha;
-                ctx.font = "800 13px 'Segoe UI', system-ui, sans-serif";
-                ctx.textAlign = "center";
-                ctx.fillStyle = "rgba(2, 8, 18, 0.85)";
-                ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
-                ctx.fillStyle = ft.color;
-                ctx.fillText(ft.text, ft.x, ft.y);
-                ctx.restore();
-              }
-            }
+    for (const ft of state.floatingTexts) {
+      const alpha = Math.min(1, (ft.life / ft.maxLife) * 1.4);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = "800 13px 'Segoe UI', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(2, 8, 18, 0.85)";
+      ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+  }
 
   function drawDiegeticLabels(def, stage, ratioMatched) {
-              if (state.mode !== "playing") return;
+    if (state.mode !== "playing") return;
 
-              // Simple Level 1 inline guidance pill below pier
-              if (def.id === 1) {
-                ctx.save();
-                ctx.fillStyle = "rgba(4, 15, 29, 0.82)";
-                roundRect(ctx, 118, 535, 290, 56, 10);
-                ctx.fill();
-                ctx.strokeStyle = ratioMatched ? "rgba(56, 232, 255, 0.45)" : "rgba(255, 207, 92, 0.7)";
-                ctx.lineWidth = 1.4;
-                roundRect(ctx, 118, 535, 290, 56, 10);
-                ctx.stroke();
+    // Simple Level 1 inline guidance pill below pier
+    if (def.id === 1) {
+      ctx.save();
+      ctx.fillStyle = "rgba(4, 15, 29, 0.82)";
+      roundRect(ctx, 118, 535, 290, 56, 10);
+      ctx.fill();
+      ctx.strokeStyle = ratioMatched ? "rgba(56, 232, 255, 0.45)" : "rgba(255, 207, 92, 0.7)";
+      ctx.lineWidth = 1.4;
+      roundRect(ctx, 118, 535, 290, 56, 10);
+      ctx.stroke();
 
-                ctx.font = "700 11.5px 'Segoe UI', system-ui, sans-serif";
-                ctx.fillStyle = ratioMatched ? "#8df3ff" : "#ffcf5c";
-                ctx.fillText(
-                  ratioMatched
-                    ? "Trace every glowing cyan segment & corner node."
-                    : `Scale mismatch! Press [E] or click ${stage.targetRatio.toFixed(1)}×`,
-                  134,
-                  558
-                );
-                ctx.font = "600 10.5px ui-monospace, monospace";
-                ctx.fillStyle = "#a9cbe4";
-                ctx.fillText("WASD / Mouse Move  •  Shift Precision", 134, 577);
-                ctx.restore();
-              } else if (def.id === 2) {
-                ctx.save();
-                ctx.fillStyle = "rgba(18, 6, 30, 0.8)";
-                roundRect(ctx, 118, 535, 290, 56, 10);
-                ctx.fill();
-                ctx.strokeStyle = state.inFog ? "#38e8ff" : "rgba(255, 91, 126, 0.65)";
-                ctx.lineWidth = 1.4;
-                roundRect(ctx, 118, 535, 290, 56, 10);
-                ctx.stroke();
+      ctx.font = "700 11.5px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = ratioMatched ? "#8df3ff" : "#ffcf5c";
+      ctx.fillText(
+        ratioMatched
+          ? "Trace every glowing cyan segment & corner node."
+          : `Scale mismatch! Press [E] or click ${stage.targetRatio.toFixed(1)}×`,
+        134,
+        558
+      );
+      ctx.font = "600 10.5px ui-monospace, monospace";
+      ctx.fillStyle = "#a9cbe4";
+      ctx.fillText("WASD / Mouse Move  •  Shift Precision", 134, 577);
+      ctx.restore();
+    } else if (def.id === 2) {
+      ctx.save();
+      ctx.fillStyle = "rgba(18, 6, 30, 0.8)";
+      roundRect(ctx, 118, 535, 290, 56, 10);
+      ctx.fill();
+      ctx.strokeStyle = state.inFog ? "#38e8ff" : "rgba(255, 91, 126, 0.65)";
+      ctx.lineWidth = 1.4;
+      roundRect(ctx, 118, 535, 290, 56, 10);
+      ctx.stroke();
 
-                ctx.font = "700 11.5px 'Segoe UI', system-ui, sans-serif";
-                ctx.fillStyle = state.inFog ? "#8df3ff" : "#ff9fb0";
-                ctx.fillText(
-                  state.inFog
-                    ? "SEA-FOG REFRACTION: Rapid energy drain!"
-                    : !ratioMatched
-                      ? `STAGE SHIFT! Press [E] for ${stage.targetRatio.toFixed(1)}×`
-                      : "Avoid fog bands & your 3.0s trailing shadow!",
-                  134,
-                  558
-                );
-                ctx.font = "600 10.5px ui-monospace, monospace";
-                ctx.fillStyle = "#d3b9e8";
-                ctx.fillText(
-                  `Stage ${state.stageIndex + 1}/2  •  Target ${stage.targetRatio.toFixed(1)}×`,
-                  134,
-                  577
-                );
-                ctx.restore();
-              }
-            }
+      ctx.font = "700 11.5px 'Segoe UI', system-ui, sans-serif";
+      ctx.fillStyle = state.inFog ? "#8df3ff" : "#ff9fb0";
+      ctx.fillText(
+        state.inFog
+          ? "SEA-FOG REFRACTION: Rapid energy drain!"
+          : !ratioMatched
+            ? `STAGE SHIFT! Press [E] for ${stage.targetRatio.toFixed(1)}×`
+            : "Avoid fog bands & your 3.0s trailing shadow!",
+        134,
+        558
+      );
+      ctx.font = "600 10.5px ui-monospace, monospace";
+      ctx.fillStyle = "#d3b9e8";
+      ctx.fillText(
+        `Stage ${state.stageIndex + 1}/2  •  Target ${stage.targetRatio.toFixed(1)}×`,
+        134,
+        577
+      );
+      ctx.restore();
+    }
+  }
 
   function drawDangerVignette(def) {
-              let intensity = 0;
-              let color = "255, 65, 98";
-              if (state.mode === "playing") {
-                if (state.energy < 28) {
-                  intensity = Math.max(intensity, (1 - state.energy / 28) * 0.45);
-                }
-                if (def.shadowActive && state.shadow.armed && state.shadow.dist < 50) {
-                  intensity = Math.max(intensity, (1 - state.shadow.dist / 50) * 0.6);
-                }
-                if (state.inFog) {
-                  intensity = Math.max(intensity, 0.22);
-                  color = "60, 210, 240";
-                }
-              }
-              if (intensity <= 0.01) return;
-              const vg = ctx.createRadialGradient(
-                CANVAS_W / 2,
-                CANVAS_H / 2,
-                CANVAS_H * 0.34,
-                CANVAS_W / 2,
-                CANVAS_H / 2,
-                CANVAS_W * 0.62
-              );
-              vg.addColorStop(0, "rgba(0,0,0,0)");
-              vg.addColorStop(1, `rgba(${color}, ${intensity})`);
-              ctx.fillStyle = vg;
-              ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-            }
+    let intensity = 0;
+    let color = "255, 65, 98";
+    if (state.mode === "playing") {
+      if (state.energy < 28) {
+        intensity = Math.max(intensity, (1 - state.energy / 28) * 0.45);
+      }
+      if (def.shadowActive && state.shadow.armed && state.shadow.dist < 50) {
+        intensity = Math.max(intensity, (1 - state.shadow.dist / 50) * 0.6);
+      }
+      if (state.inFog) {
+        intensity = Math.max(intensity, 0.22);
+        color = "60, 210, 240";
+      }
+    }
+    if (intensity <= 0.01) return;
+    const vg = ctx.createRadialGradient(
+      CANVAS_W / 2,
+      CANVAS_H / 2,
+      CANVAS_H * 0.34,
+      CANVAS_W / 2,
+      CANVAS_H / 2,
+      CANVAS_W * 0.62
+    );
+    vg.addColorStop(0, "rgba(0,0,0,0)");
+    vg.addColorStop(1, `rgba(${color}, ${intensity})`);
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  }
 
   function roundRect(context, x, y, w, h, r) {
-              context.beginPath();
-              context.moveTo(x + r, y);
-              context.lineTo(x + w - r, y);
-              context.quadraticCurveTo(x + w, y, x + w, y + r);
-              context.lineTo(x + w, y + h - r);
-              context.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-              context.lineTo(x + r, y + h);
-              context.quadraticCurveTo(x, y + h, x, y + h - r);
-              context.lineTo(x, y + r);
-              context.quadraticCurveTo(x, y, x + r, y);
-              context.closePath();
-            }
+    context.beginPath();
+    context.moveTo(x + r, y);
+    context.lineTo(x + w - r, y);
+    context.quadraticCurveTo(x + w, y, x + w, y + r);
+    context.lineTo(x + w, y + h - r);
+    context.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    context.lineTo(x + r, y + h);
+    context.quadraticCurveTo(x, y + h, x, y + h - r);
+    context.lineTo(x, y + r);
+    context.quadraticCurveTo(x, y, x + r, y);
+    context.closePath();
+  }
 
   // ==================== INPUT & EVENT LISTENERS ====================
   function canvasCoordsFromEvent(e) {
-              const rect = canvas.getBoundingClientRect();
-              const scaleX = CANVAS_W / rect.width;
-              const scaleY = CANVAS_H / rect.height;
-              return {
-                x: (e.clientX - rect.left) * scaleX,
-                y: (e.clientY - rect.top) * scaleY,
-              };
-            }
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = CANVAS_W / rect.width;
+    const scaleY = CANVAS_H / rect.height;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY,
+    };
+  }
 
   function togglePauseOrStart() {
-              sound.unlock();
-              if (state.helpOpen) {
-                closeHelp();
-                return;
-              }
-              if (state.mode === "menu") {
-                loadLevel(0, true);
-              } else if (state.mode === "playing") {
-                state.mode = "paused";
-                updateOverlays();
-                updateHud();
-              } else if (state.mode === "paused") {
-                state.mode = "playing";
-                updateOverlays();
-                updateHud();
-                canvas.focus();
-              } else if (state.mode === "won") {
-                if (state.levelIndex === 0) loadLevel(1, true);
-                else loadLevel(state.levelIndex, true);
-              } else if (state.mode === "lost") {
-                loadLevel(state.levelIndex, true);
-              }
-            }
+    sound.unlock();
+    if (state.helpOpen) {
+      closeHelp();
+      return;
+    }
+    if (state.mode === "menu") {
+      loadLevel(0, true);
+    } else if (state.mode === "playing") {
+      state.mode = "paused";
+      updateOverlays();
+      updateHud();
+    } else if (state.mode === "paused") {
+      state.mode = "playing";
+      updateOverlays();
+      updateHud();
+      canvas.focus();
+    } else if (state.mode === "won") {
+      if (state.levelIndex === 0) loadLevel(1, true);
+      else loadLevel(state.levelIndex, true);
+    } else if (state.mode === "lost") {
+      loadLevel(state.levelIndex, true);
+    }
+  }
 
   function openHelp() {
-              if (state.helpOpen) return;
-              state.helpReturnMode = state.mode === "playing" ? "paused" : state.mode;
-              if (state.mode === "playing") state.mode = "paused";
-              state.helpOpen = true;
-              updateOverlays();
-              updateHud();
-            }
+    if (state.helpOpen) return;
+    state.helpReturnMode = state.mode === "playing" ? "paused" : state.mode;
+    if (state.mode === "playing") state.mode = "paused";
+    state.helpOpen = true;
+    updateOverlays();
+    updateHud();
+  }
 
   function closeHelp() {
-              state.helpOpen = false;
-              state.mode = state.helpReturnMode;
-              updateOverlays();
-              updateHud();
-            }
+    state.helpOpen = false;
+    state.mode = state.helpReturnMode;
+    updateOverlays();
+    updateHud();
+  }
 
   window.addEventListener("keydown", (e) => {
-              const code = e.code;
-              if (
-                ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)
-              ) {
-                e.preventDefault();
-              }
-              sound.unlock();
+    const code = e.code;
+    if (
+      ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)
+    ) {
+      e.preventDefault();
+    }
+    sound.unlock();
 
-              if (code === "Space" && !e.repeat) {
-                togglePauseOrStart();
-                return;
-              }
-              if (code === "KeyR" && !e.repeat) {
-                if (state.mode !== "menu") loadLevel(state.levelIndex, true);
-                return;
-              }
-              if (code === "KeyM" && !e.repeat) {
-                sound.setMuted(!sound.muted);
-                dom.btnMuteIcon.textContent = sound.muted ? "🔇" : "🔊";
-                return;
-              }
-              if (code === "KeyH" && !e.repeat) {
-                if (state.helpOpen) closeHelp();
-                else openHelp();
-                return;
-              }
-              if (code === "Escape" && state.helpOpen) {
-                closeHelp();
-                return;
-              }
-              if (state.mode === "playing" && !e.repeat) {
-                if (code === "KeyQ") stepScaleRatio(-1);
-                if (code === "KeyE") stepScaleRatio(1);
-              }
-              keys.add(code);
-            });
+    if (code === "Space" && !e.repeat) {
+      togglePauseOrStart();
+      return;
+    }
+    if (code === "KeyR" && !e.repeat) {
+      if (state.mode !== "menu") loadLevel(state.levelIndex, true);
+      return;
+    }
+    if (code === "KeyM" && !e.repeat) {
+      sound.setMuted(!sound.muted);
+      dom.btnMuteIcon.textContent = sound.muted ? "🔇" : "🔊";
+      return;
+    }
+    if (code === "KeyH" && !e.repeat) {
+      if (state.helpOpen) closeHelp();
+      else openHelp();
+      return;
+    }
+    if (code === "Escape" && state.helpOpen) {
+      closeHelp();
+      return;
+    }
+    if (state.mode === "playing" && !e.repeat) {
+      if (code === "KeyQ") stepScaleRatio(-1);
+      if (code === "KeyE") stepScaleRatio(1);
+    }
+    keys.add(code);
+  });
 
-          window.addEventListener("keyup", (e) => {
-            keys.delete(e.code);
-          });
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+  });
 
-          window.addEventListener("blur", () => {
-            keys.clear();
-            pointer.down = false;
-          });
+  window.addEventListener("blur", () => {
+    keys.clear();
+    pointer.down = false;
+    pointer.active = false;
+    pointer.inside = false;
+  });
 
-          canvas.addEventListener("pointerdown", (e) => {
-            sound.unlock();
-            const pt = canvasCoordsFromEvent(e);
-            pointer.x = pt.x;
-            pointer.y = pt.y;
-            pointer.down = true;
-            canvas.setPointerCapture(e.pointerId);
-          });
+  canvas.addEventListener("pointerdown", (e) => {
+    sound.unlock();
+    const pt = canvasCoordsFromEvent(e);
+    pointer.x = pt.x;
+    pointer.y = pt.y;
+    pointer.down = true;
+    pointer.active = true;
+    pointer.inside = true;
+    canvas.setPointerCapture(e.pointerId);
+  });
 
-          canvas.addEventListener("pointermove", (e) => {
-            const pt = canvasCoordsFromEvent(e);
-            pointer.x = pt.x;
-            pointer.y = pt.y;
-            pointer.inside = true;
-          });
+  canvas.addEventListener("pointermove", (e) => {
+    const pt = canvasCoordsFromEvent(e);
+    pointer.x = pt.x;
+    pointer.y = pt.y;
+    pointer.inside = true;
+    pointer.active = true;
+  });
 
-          canvas.addEventListener("pointerup", () => {
-            pointer.down = false;
-          });
+  canvas.addEventListener("pointerleave", () => {
+    pointer.inside = false;
+    if (!pointer.down) pointer.active = false;
+  });
 
-          canvas.addEventListener("pointercancel", () => {
-            pointer.down = false;
-          });
+  canvas.addEventListener("pointerup", () => {
+    pointer.down = false;
+  });
 
-          canvas.addEventListener(
-            "wheel",
-            (e) => {
-              if (state.mode !== "playing") return;
-              e.preventDefault();
-              stepScaleRatio(e.deltaY < 0 ? 1 : -1);
-            },
-            { passive: false }
-          );
+  canvas.addEventListener("pointercancel", () => {
+    pointer.down = false;
+    pointer.active = false;
+  });
 
-          // HUD & Overlay Buttons (blur after click so Space never double-triggers!)
-          dom.ratioButtons.forEach((btn) => {
-            btn.addEventListener("click", (e) => {
-              e.currentTarget.blur();
-              setScaleRatio(parseFloat(btn.dataset.ratio));
-              canvas.focus();
-            });
-          });
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      if (state.mode !== "playing") return;
+      e.preventDefault();
+      stepScaleRatio(e.deltaY < 0 ? 1 : -1);
+    },
+    { passive: false }
+  );
 
-          dom.btnPause.addEventListener("click", (e) => {
-            e.currentTarget.blur();
-            togglePauseOrStart();
-          });
-          dom.btnRestart.addEventListener("click", (e) => {
-            e.currentTarget.blur();
-            loadLevel(state.levelIndex, true);
-          });
-          dom.btnMute.addEventListener("click", (e) => {
-            e.currentTarget.blur();
-            sound.unlock();
-            sound.setMuted(!sound.muted);
-            dom.btnMuteIcon.textContent = sound.muted ? "🔇" : "🔊";
-          });
-          dom.btnHelp.addEventListener("click", (e) => {
-            e.currentTarget.blur();
-            openHelp();
-          });
-          dom.btnCloseHelp.addEventListener("click", (e) => {
-            e.currentTarget.blur();
-            closeHelp();
-          });
+  // HUD & Overlay Buttons (blur after click so Space never double-triggers!)
+  dom.ratioButtons.forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.currentTarget.blur();
+      setScaleRatio(parseFloat(btn.dataset.ratio));
+      canvas.focus();
+    });
+  });
 
-          dom.btnStartL1.addEventListener("click", () => loadLevel(0, true));
-          dom.btnStartL2.addEventListener("click", () => {
-            if (level2Unlocked) loadLevel(1, true);
-          });
-          if (dom.btnTitleHelp) {
-            dom.btnTitleHelp.addEventListener("click", (e) => {
-              e.currentTarget.blur();
-              openHelp();
-            });
-          }
-          if (dom.btnTitleRestart) {
-            dom.btnTitleRestart.addEventListener("click", (e) => {
-              e.currentTarget.blur();
-              loadLevel(state.levelIndex, true);
-            });
-          }
+  dom.btnPause.addEventListener("click", (e) => {
+    e.currentTarget.blur();
+    togglePauseOrStart();
+  });
+  dom.btnRestart.addEventListener("click", (e) => {
+    e.currentTarget.blur();
+    loadLevel(state.levelIndex, true);
+  });
+  dom.btnMute.addEventListener("click", (e) => {
+    e.currentTarget.blur();
+    sound.unlock();
+    sound.setMuted(!sound.muted);
+    dom.btnMuteIcon.textContent = sound.muted ? "🔇" : "🔊";
+  });
+  dom.btnHelp.addEventListener("click", (e) => {
+    e.currentTarget.blur();
+    openHelp();
+  });
+  dom.btnCloseHelp.addEventListener("click", (e) => {
+    e.currentTarget.blur();
+    closeHelp();
+  });
 
-          dom.btnResume.addEventListener("click", togglePauseOrStart);
-          dom.btnPauseRestart.addEventListener("click", () => loadLevel(state.levelIndex, true));
-          dom.btnPauseMenu.addEventListener("click", () => loadLevel(state.levelIndex, false));
+  dom.btnStartL1.addEventListener("click", () => loadLevel(0, true));
+  dom.btnStartL2.addEventListener("click", () => {
+    if (level2Unlocked) loadLevel(1, true);
+  });
+  if (dom.btnTitleHelp) {
+    dom.btnTitleHelp.addEventListener("click", (e) => {
+      e.currentTarget.blur();
+      openHelp();
+    });
+  }
+  if (dom.btnTitleRestart) {
+    dom.btnTitleRestart.addEventListener("click", (e) => {
+      e.currentTarget.blur();
+      loadLevel(state.levelIndex, true);
+    });
+  }
 
-          dom.btnNextLevel.addEventListener("click", () => loadLevel(1, true));
-          dom.btnWinReplay.addEventListener("click", () => loadLevel(state.levelIndex, true));
-          dom.btnWinMenu.addEventListener("click", () => loadLevel(0, false));
+  dom.btnResume.addEventListener("click", togglePauseOrStart);
+  dom.btnPauseRestart.addEventListener("click", () => loadLevel(state.levelIndex, true));
+  dom.btnPauseMenu.addEventListener("click", () => loadLevel(state.levelIndex, false));
 
-          dom.btnLoseRestart.addEventListener("click", () => loadLevel(state.levelIndex, true));
-          dom.btnLoseMenu.addEventListener("click", () => loadLevel(state.levelIndex, false));
+  dom.btnNextLevel.addEventListener("click", () => loadLevel(1, true));
+  dom.btnWinReplay.addEventListener("click", () => loadLevel(state.levelIndex, true));
+  dom.btnWinMenu.addEventListener("click", () => loadLevel(0, false));
 
-          // Responsive Hi-DPI canvas scaling
-          function resizeCanvas() {
-            const dpr = Math.min(window.devicePixelRatio || 1, 2);
-            canvas.width = Math.round(CANVAS_W * dpr);
-            canvas.height = Math.round(CANVAS_H * dpr);
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          }
-          window.addEventListener("resize", resizeCanvas);
-          resizeCanvas();
+  dom.btnLoseRestart.addEventListener("click", () => loadLevel(state.levelIndex, true));
+  dom.btnLoseMenu.addEventListener("click", () => loadLevel(state.levelIndex, false));
 
-          // ==================== MAIN GAME LOOP ====================
-          let lastFrameTime = performance.now();
-          let hudAccumulator = 0;
+  // Responsive Hi-DPI canvas scaling
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(CANVAS_W * dpr);
+    canvas.height = Math.round(CANVAS_H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resizeCanvas);
+  resizeCanvas();
 
-          function gameLoop(now) {
-            const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
-            lastFrameTime = now;
+  // ==================== MAIN GAME LOOP ====================
+  let lastFrameTime = performance.now();
+  let hudAccumulator = 0;
 
-            update(dt);
-            render();
+  function gameLoop(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+    lastFrameTime = now;
 
-            hudAccumulator += dt;
-            if (hudAccumulator >= 0.05) {
-              hudAccumulator = 0;
-              updateHud();
-            }
+    update(dt);
+    render();
 
-            requestAnimationFrame(gameLoop);
-          }
+    hudAccumulator += dt;
+    if (hudAccumulator >= 0.05) {
+      hudAccumulator = 0;
+      updateHud();
+    }
 
-          // Boot cleanly on menu with live animated coastal lighthouse background
-          loadLevel(0, false);
-          requestAnimationFrame(gameLoop);
-        }) ();
+    requestAnimationFrame(gameLoop);
+  }
+
+  // Boot cleanly on menu with live animated coastal lighthouse background
+  loadLevel(0, false);
+  requestAnimationFrame(gameLoop);
+})();
